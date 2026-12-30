@@ -4,11 +4,14 @@ import android.content.Context;
 import android.content.res.TypedArray;
 import android.graphics.Canvas;
 import android.graphics.Paint;
+import android.graphics.Typeface;
 import android.util.AttributeSet;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
+
+import androidx.core.widget.TextViewCompat;
 
 import com.ex2tools.iv.R;
 
@@ -65,7 +68,7 @@ public final class FlymeSegmentedGroup extends LinearLayout {
                 } else {
                     button.setBackgroundTintList(getContext().getColorStateList(R.color.segment_fill));
                     button.setMaxLines(2);
-                    button.setAutoSizeTextTypeUniformWithConfiguration(16,
+                    TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(button, 16,
                             getChildCount() >= 4 ? 22 : 26, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
                 }
                 button.setInsetTop(0);
@@ -107,8 +110,8 @@ public final class FlymeSegmentedGroup extends LinearLayout {
                 MaterialButton button = (MaterialButton) child;
                 button.setChecked(selected);
                 if (indicator != null) {
-                    button.setTypeface(android.graphics.Typeface.create(
-                            selected ? "sans-serif-medium" : "sans-serif", 0));
+                    button.setTypeface(Typeface.create(
+                            selected ? "sans-serif-medium" : "sans-serif", Typeface.NORMAL));
                     if (selected && getParent() instanceof HorizontalScrollView) {
                         child.post(() -> {
                             if (button.isChecked()) button.requestRectangleOnScreen(

@@ -71,7 +71,7 @@
                                 android:layout_height="28dp"
                                 android:contentDescription="@string/sounds_section_lock"
                                 android:src="@drawable/ic_widget_volume"
-                                android:tint="@color/flyme_blue" />
+                                app:tint="@color/flyme_blue" />
 
                             <TextView
                                 android:id="@+id/soundStatus"

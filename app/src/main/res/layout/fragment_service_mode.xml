@@ -174,7 +174,7 @@
                 android:contentDescription="@string/reload"
                 android:padding="8dp"
                 android:src="@drawable/ic_refresh"
-                android:tint="@color/cyan" />
+                app:tint="@color/cyan" />
         </LinearLayout>
 
         <TextView
