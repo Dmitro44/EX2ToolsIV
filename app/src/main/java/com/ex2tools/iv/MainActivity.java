@@ -78,24 +78,19 @@ public final class MainActivity extends AppCompatActivity {
     private View climateNav;
     private View scenariosNav;
 
-    private final Fragment[] fragments = new Fragment[10];
-    private final Drawable[] heroDrawables = new Drawable[10];
     private static final String[] TAGS = {"overview", "car", "interface", "journey",
             "scenarios", "apps", "climate", "sounds", "system", "info"};
-
-    // Hero-фон остаётся только для «Обзора»: на рабочих экранах (статус-бар,
-    // автомобиль, звуки, поездки) плотный фон под прозрачными карточками мешал читать текст.
-    private static final int[] HERO_BG = {
-            R.drawable.hero_overview, 0, 0, 0, 0, 0, 0, 0, 0, 0
-    };
+    private final Fragment[] fragments = new Fragment[TAGS.length];
+    private final int[] sectionTabs = new int[TAGS.length];
+    private final SettingsArtwork artwork = new SettingsArtwork();
 
     private static final int[] NAV_ORDER = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9};
 
     private static final int[] ICONS = {
-            R.drawable.ic_dashboard, R.drawable.ic_car, R.drawable.ic_widgets,
-            R.drawable.ic_journey, R.drawable.ic_scenarios, R.drawable.ic_apps,
-            R.drawable.ic_tile_temp, R.drawable.ic_widget_volume, R.drawable.ic_service,
-            R.drawable.ic_info
+            R.drawable.ex2_nav_overview, R.drawable.ex2_nav_car, R.drawable.ex2_nav_interface,
+            R.drawable.ex2_nav_journey, R.drawable.ex2_nav_scenarios, R.drawable.ex2_nav_apps,
+            R.drawable.ex2_nav_climate, R.drawable.ex2_nav_sounds, R.drawable.ex2_nav_system,
+            R.drawable.ex2_nav_info
     };
 
     private static final int[] TITLES = {
@@ -248,24 +243,23 @@ public final class MainActivity extends AppCompatActivity {
         refreshScenariosNav();
     }
 
-    private void applyWindowBackground(int index) {
-        try {
-            Drawable content = null;
-            if (index >= 0 && index < heroDrawables.length && HERO_BG[index] != 0) {
-                content = heroDrawables[index];
-                if (content == null) {
-                    content = ContextCompat.getDrawable(this, HERO_BG[index]);
-                    heroDrawables[index] = content;
-                }
+    public void bindDriveIcons(View group) {
+        artwork.bindDriveIcons(group);
+    }
+
+    public void onSettingsTabChanged(Fragment section, int tab) {
+        for (int i = 0; i < fragments.length; i++) {
+            if (fragments[i] == section && sectionTabs[i] != tab) {
+                sectionTabs[i] = tab;
+                if (current == i) applyWindowBackground(i);
+                return;
             }
-            if (content == null) {
-                content = new ColorDrawable(ContextCompat.getColor(
-                        this, R.color.flyme_window_background));
-            }
-            getWindow().setBackgroundDrawable(withStatusBarBand(content));
-        } catch (Throwable t) {
-            LogStore.add(this, "window background failed: " + t);
         }
+    }
+
+    private void applyWindowBackground(int index) {
+        Drawable content = artwork.forSection(this, TAGS[index], sectionTabs[index]);
+        getWindow().setBackgroundDrawable(withStatusBarBand(content));
     }
 
     /**
@@ -574,18 +568,26 @@ public final class MainActivity extends AppCompatActivity {
 
     private void updateNav(int active) {
         int blue = ContextCompat.getColor(this, R.color.flyme_blue);
-        int inactive = ContextCompat.getColor(this, R.color.flyme_label_level1);
+        int inactive = ContextCompat.getColor(this, R.color.flyme_label_level2);
         for (int i = 0; i < navViews.size(); i++) {
             View item = navViews.get(i);
             Object tag = item.getTag();
             boolean selected = tag instanceof Integer && ((Integer) tag).intValue() == active;
             item.setSelected(selected);
+            if (selected) {
+                item.post(() -> {
+                    if (item.isSelected() && item.isShown()) {
+                        item.requestRectangleOnScreen(new android.graphics.Rect(
+                                0, 0, item.getWidth(), item.getHeight()), true);
+                    }
+                });
+            }
             View indicator = item.findViewById(R.id.navIndicator);
             if (indicator != null) {
                 indicator.setBackgroundColor(selected ? blue : 0x00000000);
             }
             ImageView icon = item.findViewById(R.id.navIcon);
-            if (icon != null) icon.setColorFilter(selected ? blue : inactive);
+            if (icon != null) icon.setColorFilter(selected ? blue : inactive, android.graphics.PorterDuff.Mode.SRC_IN);
             TextView label = item.findViewById(R.id.navLabel);
             if (label != null) {
                 label.setTextColor(selected ? blue : inactive);

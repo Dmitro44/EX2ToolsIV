@@ -39,32 +39,42 @@
     <style name="Text.EX2.Title" parent="TextAppearance.Material3.HeadlineSmall">
         <item name="android:textColor">@color/flyme_label_level1</item>
         <item name="android:fontFamily">sans-serif-medium</item>
-        <item name="android:textSize">33sp</item>
-        <item name="android:textStyle">bold</item>
+        <item name="android:textSize">@dimen/title_size</item>
+        <item name="android:textStyle">normal</item>
     </style>
 
+    <!-- MaterialTextView also reads lineHeight from its Material text appearance. -->
     <style name="Text.EX2.Section" parent="TextAppearance.Material3.TitleMedium">
         <item name="android:textColor">@color/flyme_label_level1</item>
         <item name="android:fontFamily">sans-serif-medium</item>
-        <item name="android:textSize">22sp</item>
+        <item name="android:textSize">@dimen/body_size</item>
         <item name="android:textStyle">normal</item>
+        <item name="android:lineHeight">36sp</item>
+        <item name="lineHeight">36sp</item>
     </style>
 
     <style name="Text.EX2.GroupLabel" parent="TextAppearance.Material3.BodySmall">
-        <item name="android:textColor">@color/flyme_label_level2</item>
-        <item name="android:fontFamily">sans-serif</item>
-        <item name="android:textSize">20sp</item>
+        <item name="android:textColor">@color/flyme_label_level3</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:textSize">@dimen/section_size</item>
         <item name="android:textStyle">normal</item>
+        <item name="android:lineHeight">30sp</item>
+        <item name="lineHeight">30sp</item>
     </style>
 
     <style name="Text.EX2.Body" parent="TextAppearance.Material3.BodyMedium">
         <item name="android:textColor">@color/flyme_label_level1</item>
-        <item name="android:textSize">21sp</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:textSize">@dimen/body_size</item>
+        <item name="android:lineHeight">36sp</item>
+        <item name="lineHeight">36sp</item>
     </style>
 
     <style name="Text.EX2.Caption" parent="TextAppearance.Material3.BodySmall">
         <item name="android:textColor">@color/flyme_label_level2</item>
-        <item name="android:textSize">19sp</item>
+        <item name="android:textSize">@dimen/caption_size</item>
+        <item name="android:lineHeight">32sp</item>
+        <item name="lineHeight">32sp</item>
     </style>
 
     <style name="Text.EX2.Number" parent="TextAppearance.Material3.DisplaySmall">
@@ -85,8 +95,8 @@
     <style name="Text.EX2.HeroNumber" parent="TextAppearance.Material3.DisplayLarge">
         <item name="android:textColor">@color/flyme_label_level1</item>
         <item name="android:fontFamily">sans-serif-medium</item>
-        <item name="android:textSize">64sp</item>
-        <item name="android:textStyle">bold</item>
+        <item name="android:textSize">60sp</item>
+        <item name="android:textStyle">normal</item>
         <item name="android:includeFontPadding">false</item>
         <item name="android:letterSpacing">0</item>
     </style>
@@ -94,8 +104,8 @@
     <style name="Text.EX2.Metric" parent="TextAppearance.Material3.HeadlineMedium">
         <item name="android:textColor">@color/flyme_label_level1</item>
         <item name="android:fontFamily">sans-serif-medium</item>
-        <item name="android:textSize">38sp</item>
-        <item name="android:textStyle">bold</item>
+        <item name="android:textSize">32sp</item>
+        <item name="android:textStyle">normal</item>
         <item name="android:includeFontPadding">false</item>
         <item name="android:letterSpacing">0</item>
     </style>
@@ -103,17 +113,36 @@
     <style name="Text.EX2.ListTitle" parent="TextAppearance.Material3.TitleMedium">
         <item name="android:textColor">@color/flyme_label_level1</item>
         <item name="android:fontFamily">sans-serif-medium</item>
-        <item name="android:textSize">22sp</item>
+        <item name="android:textSize">@dimen/body_size</item>
+        <item name="android:lineHeight">36sp</item>
+        <item name="lineHeight">36sp</item>
     </style>
 
     <style name="Text.EX2.ListMeta" parent="TextAppearance.Material3.BodyMedium">
         <item name="android:textColor">@color/flyme_label_level2</item>
-        <item name="android:textSize">19sp</item>
+        <item name="android:textSize">@dimen/caption_size</item>
+        <item name="android:lineHeight">30sp</item>
+        <item name="lineHeight">30sp</item>
     </style>
 
     <style name="Text.EX2.ListSmall" parent="TextAppearance.Material3.BodySmall">
         <item name="android:textColor">@color/flyme_label_level3</item>
         <item name="android:textSize">17sp</item>
+        <item name="android:lineHeight">24sp</item>
+        <item name="lineHeight">24sp</item>
+    </style>
+
+    <style name="Text.EX2.Tab" parent="Widget.EX2.Toggle">
+        <item name="android:textSize">@dimen/title_size</item>
+        <item name="android:textColor">@color/settings_tab_text</item>
+        <item name="android:paddingHorizontal">0dp</item>
+        <item name="android:maxWidth">2048dp</item>
+        <item name="android:letterSpacing">0</item>
+        <item name="android:minWidth">0dp</item>
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">76dp</item>
+        <item name="android:maxLines">1</item>
+        <item name="backgroundTint">@android:color/transparent</item>
     </style>
 
     <style name="Widget.EX2.Card" parent="Widget.Material3.CardView.Filled">
@@ -146,9 +175,23 @@
         <item name="android:insetTop">0dp</item>
         <item name="android:insetBottom">0dp</item>
         <item name="backgroundTint">@color/toggle_button_bg</item>
-        <item name="cornerRadius">6dp</item>
+        <item name="cornerRadius">4dp</item>
         <item name="strokeWidth">0dp</item>
         <item name="strokeColor">@color/transparent</item>
+    </style>
+
+    <style name="Widget.EX2.DriveTile" parent="Widget.EX2.Toggle">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:gravity">start|center_vertical</item>
+        <item name="android:paddingStart">28dp</item>
+        <item name="android:paddingEnd">16dp</item>
+        <item name="android:textSize">26sp</item>
+        <item name="iconGravity">start</item>
+        <item name="iconPadding">12dp</item>
+        <item name="iconSize">48dp</item>
+        <item name="iconTint">@color/toggle_text</item>
+        <item name="backgroundTint">@color/drive_tile_fill</item>
     </style>
 
     <style name="Widget.EX2.DangerButton" parent="Widget.Material3.Button">
@@ -159,7 +202,7 @@
         <item name="android:insetBottom">0dp</item>
         <item name="android:background">@drawable/flyme_action_danger</item>
         <item name="backgroundTint">@color/flyme_red</item>
-        <item name="cornerRadius">7dp</item>
+        <item name="cornerRadius">4dp</item>
     </style>
 
     <style name="Widget.EX2.PrimaryButton" parent="Widget.Material3.Button">
@@ -169,7 +212,7 @@
         <item name="android:insetTop">0dp</item>
         <item name="android:insetBottom">0dp</item>
         <item name="android:background">@drawable/flyme_scan_button_background</item>
-        <item name="cornerRadius">7dp</item>
+        <item name="cornerRadius">4dp</item>
     </style>
 
     <style name="Widget.EX2.SecondaryButton" parent="Widget.Material3.Button">
@@ -179,7 +222,7 @@
         <item name="android:insetTop">0dp</item>
         <item name="android:insetBottom">0dp</item>
         <item name="backgroundTint">@color/flyme_fill_a1_2</item>
-        <item name="cornerRadius">7dp</item>
+        <item name="cornerRadius">4dp</item>
         <item name="strokeWidth">0dp</item>
         <item name="strokeColor">@color/transparent</item>
     </style>
@@ -274,19 +317,23 @@
 
     <style name="Text.EX2.KpiLabel" parent="TextAppearance.Material3.BodySmall">
         <item name="android:textColor">@color/flyme_label_level2</item>
-        <item name="android:textSize">14sp</item>
+        <item name="android:textSize">22sp</item>
+        <item name="android:lineHeight">30sp</item>
+        <item name="lineHeight">30sp</item>
     </style>
 
     <style name="Text.EX2.KpiValue" parent="TextAppearance.Material3.HeadlineSmall">
         <item name="android:textColor">@color/flyme_label_level1</item>
         <item name="android:fontFamily">sans-serif-medium</item>
-        <item name="android:textSize">26sp</item>
-        <item name="android:textStyle">bold</item>
+        <item name="android:textSize">32sp</item>
+        <item name="android:textStyle">normal</item>
         <item name="android:includeFontPadding">false</item>
     </style>
 
     <style name="Text.EX2.KpiUnit" parent="TextAppearance.Material3.BodySmall">
         <item name="android:textColor">@color/flyme_label_level2</item>
-        <item name="android:textSize">13sp</item>
+        <item name="android:textSize">19sp</item>
+        <item name="android:lineHeight">26sp</item>
+        <item name="lineHeight">26sp</item>
     </style>
 </resources>

@@ -51,16 +51,16 @@ public final class FlymeSwitch extends CompoundButton {
     public FlymeSwitch(Context context, AttributeSet attrs, int defStyleAttr) {
         super(context, attrs, defStyleAttr);
         density = getResources().getDisplayMetrics().density;
-        trackW = 72f * density;
-        trackH = 38f * density;
-        thumbW = 30f * density;
-        thumbH = 30f * density;
-        padding = 4f * density;
-        corner = 6f * density;
-        thumbCorner = 4f * density;
+        trackW = 78f * density;
+        trackH = 40f * density;
+        thumbW = 16f * density;
+        thumbH = 28f * density;
+        padding = 6f * density;
+        corner = 4f * density;
+        thumbCorner = 2f * density;
         travel = trackW - padding * 2f - thumbW;
         trackChecked = ContextCompat.getColor(context, R.color.flyme_blue);
-        trackUnchecked = ContextCompat.getColor(context, R.color.flyme_fill_b2);
+        trackUnchecked = ContextCompat.getColor(context, R.color.settings_switch_off);
         thumbColor = ContextCompat.getColor(context, R.color.flyme_white);
         thumbStroke = ContextCompat.getColor(context, R.color.flyme_label_level5);
         trackPaint.setStyle(Paint.Style.FILL);

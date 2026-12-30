@@ -136,8 +136,17 @@ public final class ScenariosFragment extends Fragment {
         list.setAdapter(adapter);
 
         view.findViewById(R.id.scenariosAdd).setOnClickListener(v -> showAddMenu());
-        view.findViewById(R.id.scenariosVariables).setOnClickListener(v -> showVariables());
-        view.findViewById(R.id.scenariosJournal).setOnClickListener(v -> showJournal());
+        // Variables and journal still open their original dialogs over the editor.
+        FlymeSegmentedGroup tabs = view.findViewById(R.id.scenariosTabs);
+        tabs.check(R.id.scenariosHome);
+        view.findViewById(R.id.scenariosVariables).setOnClickListener(v -> {
+            tabs.check(R.id.scenariosHome);
+            showVariables();
+        });
+        view.findViewById(R.id.scenariosJournal).setOnClickListener(v -> {
+            tabs.check(R.id.scenariosHome);
+            showJournal();
+        });
         status.setOnClickListener(v -> {
             ScenarioService.sync(requireContext());
             main.postDelayed(this::updateStatus, 500L);

@@ -44,7 +44,7 @@ import com.ex2tools.iv.R;
 import com.ex2tools.iv.ui.FlymeDialog;
 import com.ex2tools.iv.ui.FlymePress;
 import com.google.android.material.button.MaterialButton;
-import com.google.android.material.chip.ChipGroup;
+import com.ex2tools.iv.ui.FlymeSegmentedGroup;
 
 import java.io.File;
 import java.io.FileInputStream;
@@ -64,7 +64,7 @@ public final class AppsFragment extends Fragment {
     private RecyclerView list;
     private AppsAdapter adapter;
     private EditText search;
-    private ChipGroup filters;
+    private FlymeSegmentedGroup filters;
     private TextView summary;
     private TextView empty;
     private ProgressBar loading;
@@ -106,6 +106,12 @@ public final class AppsFragment extends Fragment {
     public View onCreateView(@NonNull LayoutInflater inflater, @Nullable ViewGroup container,
                              @Nullable Bundle savedInstanceState) {
         return inflater.inflate(R.layout.fragment_apps, container, false);
+    }
+
+    @Override
+    public void onSaveInstanceState(@NonNull Bundle outState) {
+        super.onSaveInstanceState(outState);
+        if (filters != null) outState.putInt("apps.filter", filters.getCheckedButtonId());
     }
 
     @Override
@@ -165,7 +171,11 @@ public final class AppsFragment extends Fragment {
                 applyFilter();
             }
         });
-        filters.setOnCheckedChangeListener((group, checkedId) -> applyFilter());
+        filters.check(savedInstanceState == null ? R.id.chipAll
+                : savedInstanceState.getInt("apps.filter", R.id.chipAll));
+        filters.addOnButtonCheckedListener((group, id, checked) -> {
+            if (checked) applyFilter();
+        });
 
         picker = registerForActivityResult(new ActivityResultContracts.OpenDocument(), uri -> {
             if (uri != null) importUri(uri);
@@ -240,8 +250,8 @@ public final class AppsFragment extends Fragment {
     private void applyFilter() {
         if (adapter == null || search == null || filters == null) return;
         int mode = AppsAdapter.FILTER_ALL;
-        if (filters.getCheckedChipId() == R.id.chipUser) mode = AppsAdapter.FILTER_USER;
-        else if (filters.getCheckedChipId() == R.id.chipSystem) mode = AppsAdapter.FILTER_SYSTEM;
+        if (filters.getCheckedButtonId() == R.id.chipUser) mode = AppsAdapter.FILTER_USER;
+        else if (filters.getCheckedButtonId() == R.id.chipSystem) mode = AppsAdapter.FILTER_SYSTEM;
         adapter.filter(search.getText().toString(), mode);
         updateSummary();
         updateEmpty();

@@ -5,109 +5,67 @@
     android:layout_height="match_parent"
     android:orientation="vertical">
 
-    <LinearLayout
+    <HorizontalScrollView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:orientation="vertical"
-        android:paddingStart="24dp"
-        android:paddingTop="24dp"
-        android:paddingEnd="24dp">
-
-        <TextView
-            style="@style/Text.EX2.Title"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="@string/journey_title" />
-
-        <TextView
-            style="@style/Text.EX2.Caption"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
-            android:text="@string/journey_subtitle" />
-    </LinearLayout>
-
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginStart="24dp"
-        android:layout_marginTop="14dp"
-        android:layout_marginEnd="24dp"
-        android:gravity="center_vertical"
-        android:orientation="horizontal">
+        android:layout_marginHorizontal="24dp"
+        android:layout_marginTop="10dp"
+        android:layout_marginBottom="16dp"
+        android:scrollbars="none">
 
         <com.ex2tools.iv.ui.FlymeSegmentedGroup
             android:id="@+id/journeyTabs"
             android:layout_width="wrap_content"
-            android:layout_height="wrap_content">
+            android:layout_height="wrap_content"
+            app:navigationTabs="true">
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/journeyTabTrips"
-                style="@style/Widget.EX2.Toggle"
-                android:layout_width="wrap_content"
-                android:layout_height="56dp"
-                android:minWidth="0dp"
-                android:paddingStart="20dp"
-                android:paddingEnd="20dp"
-                android:text="@string/journey_tab_trips"
-                android:textSize="17sp" />
+                style="@style/Text.EX2.Tab"
+                android:text="@string/journey_tab_trips" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/journeyTabCharges"
-                style="@style/Widget.EX2.Toggle"
-                android:layout_width="wrap_content"
-                android:layout_height="56dp"
-                android:minWidth="0dp"
-                android:paddingStart="20dp"
-                android:paddingEnd="20dp"
-                android:text="@string/journey_tab_charges"
-                android:textSize="17sp" />
+                style="@style/Text.EX2.Tab"
+                android:text="@string/journey_tab_charges" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/journeyTabSettings"
-                style="@style/Widget.EX2.Toggle"
-                android:layout_width="wrap_content"
-                android:layout_height="56dp"
-                android:minWidth="0dp"
-                android:paddingStart="20dp"
-                android:paddingEnd="20dp"
-                android:text="@string/journey_tab_settings"
-                android:textSize="17sp" />
+                style="@style/Text.EX2.Tab"
+                android:text="@string/journey_tab_settings" />
         </com.ex2tools.iv.ui.FlymeSegmentedGroup>
+    </HorizontalScrollView>
 
-        <Space
+    <com.ex2tools.iv.ui.FlymeSegmentedGroup
+        android:id="@+id/journeyMonthGroup"
+        android:layout_width="@dimen/content_inner_width"
+        android:layout_marginStart="24dp"
+        android:layout_height="wrap_content">
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/journeyMonthNow"
+            style="@style/Widget.EX2.Toggle"
             android:layout_width="0dp"
-            android:layout_height="1dp"
-            android:layout_weight="1" />
+            android:layout_weight="1"
+            android:layout_height="80dp"
+            android:minWidth="0dp"
+            android:paddingStart="18dp"
+            android:paddingEnd="18dp"
+            android:text="@string/journey_month_now"
+            android:textSize="16sp" />
 
-        <com.ex2tools.iv.ui.FlymeSegmentedGroup
-            android:id="@+id/journeyMonthGroup"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content">
-
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/journeyMonthNow"
-                style="@style/Widget.EX2.Toggle"
-                android:layout_width="wrap_content"
-                android:layout_height="56dp"
-                android:minWidth="0dp"
-                android:paddingStart="18dp"
-                android:paddingEnd="18dp"
-                android:text="@string/journey_month_now"
-                android:textSize="16sp" />
-
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/journeyMonthPrev"
-                style="@style/Widget.EX2.Toggle"
-                android:layout_width="wrap_content"
-                android:layout_height="56dp"
-                android:minWidth="0dp"
-                android:paddingStart="18dp"
-                android:paddingEnd="18dp"
-                android:text="@string/journey_month_prev"
-                android:textSize="16sp" />
-        </com.ex2tools.iv.ui.FlymeSegmentedGroup>
-    </LinearLayout>
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/journeyMonthPrev"
+            style="@style/Widget.EX2.Toggle"
+            android:layout_width="0dp"
+            android:layout_weight="1"
+            android:layout_height="80dp"
+            android:minWidth="0dp"
+            android:paddingStart="18dp"
+            android:paddingEnd="18dp"
+            android:text="@string/journey_month_prev"
+            android:textSize="16sp" />
+    </com.ex2tools.iv.ui.FlymeSegmentedGroup>
 
     <FrameLayout
         android:layout_width="match_parent"
@@ -148,157 +106,6 @@
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:background="@drawable/bg_overview_card"
-                    android:orientation="horizontal"
-                    android:padding="10dp">
-
-                    <LinearLayout
-                        android:layout_width="0dp"
-                        android:layout_height="match_parent"
-                        android:layout_marginStart="2dp"
-                        android:layout_marginEnd="4dp"
-                        android:layout_weight="1"
-                        android:background="@drawable/bg_kpi_tile"
-                        android:minHeight="112dp"
-                        android:orientation="vertical"
-                        android:padding="12dp">
-
-                        <TextView
-                            style="@style/Text.EX2.KpiLabel"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:maxLines="1"
-                            android:text="@string/journey_kpi_km" />
-
-                        <TextView
-                            android:id="@+id/tripKpiKmValue"
-                            style="@style/Text.EX2.KpiValue"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="10dp"
-                            android:text="—" />
-
-                        <TextView
-                            android:id="@+id/tripKpiKmUnit"
-                            style="@style/Text.EX2.KpiUnit"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="4dp"
-                            android:text="@string/journey_kpi_km_unit" />
-                    </LinearLayout>
-
-                    <LinearLayout
-                        android:layout_width="0dp"
-                        android:layout_height="match_parent"
-                        android:layout_marginStart="4dp"
-                        android:layout_marginEnd="4dp"
-                        android:layout_weight="1"
-                        android:background="@drawable/bg_kpi_tile"
-                        android:minHeight="112dp"
-                        android:orientation="vertical"
-                        android:padding="12dp">
-
-                        <TextView
-                            style="@style/Text.EX2.KpiLabel"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:maxLines="1"
-                            android:text="@string/journey_kpi_consumption" />
-
-                        <TextView
-                            android:id="@+id/tripKpiUseValue"
-                            style="@style/Text.EX2.KpiValue"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="10dp"
-                            android:text="—" />
-
-                        <TextView
-                            android:id="@+id/tripKpiUseUnit"
-                            style="@style/Text.EX2.KpiUnit"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="4dp"
-                            android:text="@string/journey_kpi_consumption_unit" />
-                    </LinearLayout>
-
-                    <LinearLayout
-                        android:layout_width="0dp"
-                        android:layout_height="match_parent"
-                        android:layout_marginStart="4dp"
-                        android:layout_marginEnd="4dp"
-                        android:layout_weight="1"
-                        android:background="@drawable/bg_kpi_tile"
-                        android:minHeight="112dp"
-                        android:orientation="vertical"
-                        android:padding="12dp">
-
-                        <TextView
-                            style="@style/Text.EX2.KpiLabel"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:maxLines="1"
-                            android:text="@string/journey_kpi_cost" />
-
-                        <TextView
-                            android:id="@+id/tripKpiCostValue"
-                            style="@style/Text.EX2.KpiValue"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="10dp"
-                            android:maxLines="1"
-                            android:text="—" />
-
-                        <TextView
-                            android:id="@+id/tripKpiCostUnit"
-                            style="@style/Text.EX2.KpiUnit"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="4dp"
-                            android:text="@string/journey_kpi_cost_unit" />
-                    </LinearLayout>
-
-                    <LinearLayout
-                        android:layout_width="0dp"
-                        android:layout_height="match_parent"
-                        android:layout_marginStart="4dp"
-                        android:layout_marginEnd="2dp"
-                        android:layout_weight="1"
-                        android:background="@drawable/bg_kpi_tile"
-                        android:minHeight="112dp"
-                        android:orientation="vertical"
-                        android:padding="12dp">
-
-                        <TextView
-                            style="@style/Text.EX2.KpiLabel"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:maxLines="1"
-                            android:text="@string/journey_kpi_time" />
-
-                        <TextView
-                            android:id="@+id/tripKpiTimeValue"
-                            style="@style/Text.EX2.KpiValue"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="10dp"
-                            android:text="—" />
-
-                        <TextView
-                            android:id="@+id/tripKpiTimeUnit"
-                            style="@style/Text.EX2.KpiUnit"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="4dp"
-                            android:text="@string/journey_kpi_time_unit" />
-                    </LinearLayout>
-                </LinearLayout>
-
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="18dp"
-                    android:gravity="center_vertical"
                     android:orientation="horizontal">
 
                     <LinearLayout
@@ -307,49 +114,235 @@
                         android:layout_weight="1"
                         android:orientation="vertical">
 
-                        <TextView
-                            android:id="@+id/tripListTitle"
-                            style="@style/Text.EX2.Section"
+                        <LinearLayout
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:text="@string/journey_trips_history" />
+                            android:orientation="horizontal">
+                            <LinearLayout
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_margin="6dp"
+                                android:layout_weight="1"
+                                android:background="@drawable/bg_kpi_tile"
+                                android:minHeight="140dp"
+                                android:orientation="vertical"
+                                android:padding="16dp">
+
+                                <TextView
+                                    style="@style/Text.EX2.KpiLabel"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:maxLines="1"
+                                    android:text="@string/journey_kpi_km" />
+
+                                <TextView
+                                    android:id="@+id/tripKpiKmValue"
+                                    style="@style/Text.EX2.KpiValue"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="10dp"
+                                    android:text="—" />
+
+                                <TextView
+                                    android:id="@+id/tripKpiKmUnit"
+                                    style="@style/Text.EX2.KpiUnit"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="4dp"
+                                    android:text="@string/journey_kpi_km_unit" />
+                            </LinearLayout>
+
+                            <LinearLayout
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="4dp"
+                                android:layout_weight="1"
+                                android:background="@drawable/bg_kpi_tile"
+                                android:minHeight="140dp"
+                                android:orientation="vertical"
+                                android:padding="16dp">
+
+                                <TextView
+                                    style="@style/Text.EX2.KpiLabel"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:maxLines="1"
+                                    android:text="@string/journey_kpi_consumption" />
+
+                                <TextView
+                                    android:id="@+id/tripKpiUseValue"
+                                    style="@style/Text.EX2.KpiValue"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="10dp"
+                                    android:text="—" />
+
+                                <TextView
+                                    android:id="@+id/tripKpiUseUnit"
+                                    style="@style/Text.EX2.KpiUnit"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="4dp"
+                                    android:text="@string/journey_kpi_consumption_unit" />
+                            </LinearLayout>
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="horizontal">
+                            <LinearLayout
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="4dp"
+                                android:layout_weight="1"
+                                android:background="@drawable/bg_kpi_tile"
+                                android:minHeight="140dp"
+                                android:orientation="vertical"
+                                android:padding="16dp">
+
+                                <TextView
+                                    style="@style/Text.EX2.KpiLabel"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:maxLines="1"
+                                    android:text="@string/journey_kpi_cost" />
+
+                                <TextView
+                                    android:id="@+id/tripKpiCostValue"
+                                    style="@style/Text.EX2.KpiValue"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="10dp"
+                                    android:maxLines="1"
+                                    android:text="—" />
+
+                                <TextView
+                                    android:id="@+id/tripKpiCostUnit"
+                                    style="@style/Text.EX2.KpiUnit"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="4dp"
+                                    android:text="@string/journey_kpi_cost_unit" />
+                            </LinearLayout>
+
+                            <LinearLayout
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="4dp"
+                                android:layout_marginEnd="2dp"
+                                android:layout_weight="1"
+                                android:background="@drawable/bg_kpi_tile"
+                                android:minHeight="140dp"
+                                android:orientation="vertical"
+                                android:padding="16dp">
+
+                                <TextView
+                                    style="@style/Text.EX2.KpiLabel"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:maxLines="1"
+                                    android:text="@string/journey_kpi_time" />
+
+                                <TextView
+                                    android:id="@+id/tripKpiTimeValue"
+                                    style="@style/Text.EX2.KpiValue"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="10dp"
+                                    android:text="—" />
+
+                                <TextView
+                                    android:id="@+id/tripKpiTimeUnit"
+                                    style="@style/Text.EX2.KpiUnit"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="4dp"
+                                    android:text="@string/journey_kpi_time_unit" />
+                            </LinearLayout>
+                        </LinearLayout>
 
                         <TextView
-                            android:id="@+id/tripListCount"
-                            style="@style/Text.EX2.Caption"
-                            android:layout_width="match_parent"
+                            style="@style/Text.EX2.GroupLabel"
+                            android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="2dp"
-                            android:textSize="15sp" />
+                            android:layout_marginStart="6dp"
+                            android:layout_marginTop="32dp"
+                            android:text="@string/trip_chart_title" />
+
+                        <com.ex2tools.iv.journey.DailyChart
+                            android:id="@+id/tripChart"
+                            android:layout_width="match_parent"
+                            android:layout_height="202dp"
+                            android:layout_marginHorizontal="6dp"
+                            android:layout_marginTop="18dp" />
                     </LinearLayout>
 
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/tripFilter"
-                        style="@style/Widget.EX2.SecondaryButton"
-                        android:layout_width="wrap_content"
-                        android:layout_height="48dp"
-                        android:minWidth="0dp"
-                        android:paddingStart="18dp"
-                        android:paddingEnd="18dp"
-                        android:text="@string/journey_filter"
-                        android:textSize="15sp" />
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="72dp"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="6dp"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
+
+                            <LinearLayout
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:orientation="vertical">
+
+                                <TextView
+                                    android:id="@+id/tripListTitle"
+                                    style="@style/Text.EX2.GroupLabel"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:text="@string/journey_trips_history" />
+
+                                <TextView
+                                    android:id="@+id/tripListCount"
+                                    style="@style/Text.EX2.Caption"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="2dp"
+                                    android:textSize="20sp" />
+                            </LinearLayout>
+
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/tripFilter"
+                                style="@style/Widget.EX2.SecondaryButton"
+                                android:layout_width="wrap_content"
+                                android:layout_height="60dp"
+                                android:minWidth="0dp"
+                                android:paddingStart="18dp"
+                                android:paddingEnd="18dp"
+                                android:text="@string/journey_filter"
+                                android:textSize="20sp" />
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:id="@+id/tripList"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="8dp"
+                            android:orientation="vertical" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/tripClear"
+                            style="@style/Widget.EX2.SecondaryButton"
+                            android:layout_width="match_parent"
+                            android:layout_height="60dp"
+                            android:layout_marginTop="16dp"
+                            android:text="@string/journey_clear_trips"
+                            android:textSize="17sp" />
+                    </LinearLayout>
                 </LinearLayout>
-
-                <LinearLayout
-                    android:id="@+id/tripList"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
-                    android:orientation="vertical" />
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/tripClear"
-                    style="@style/Widget.EX2.SecondaryButton"
-                    android:layout_width="match_parent"
-                    android:layout_height="60dp"
-                    android:layout_marginTop="16dp"
-                    android:text="@string/journey_clear_trips"
-                    android:textSize="17sp" />
             </LinearLayout>
         </ScrollView>
 
@@ -397,159 +390,6 @@
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:background="@drawable/bg_overview_card"
-                    android:orientation="horizontal"
-                    android:padding="10dp">
-
-                    <LinearLayout
-                        android:layout_width="0dp"
-                        android:layout_height="match_parent"
-                        android:layout_marginStart="2dp"
-                        android:layout_marginEnd="4dp"
-                        android:layout_weight="1"
-                        android:background="@drawable/bg_kpi_tile"
-                        android:minHeight="112dp"
-                        android:orientation="vertical"
-                        android:padding="12dp">
-
-                        <TextView
-                            style="@style/Text.EX2.KpiLabel"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:maxLines="1"
-                            android:text="@string/journey_kpi_sessions" />
-
-                        <TextView
-                            android:id="@+id/chargeKpiSessionsValue"
-                            style="@style/Text.EX2.KpiValue"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="10dp"
-                            android:text="—" />
-
-                        <TextView
-                            android:id="@+id/chargeKpiSessionsUnit"
-                            style="@style/Text.EX2.KpiUnit"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="4dp"
-                            android:maxLines="2" />
-                    </LinearLayout>
-
-                    <LinearLayout
-                        android:layout_width="0dp"
-                        android:layout_height="match_parent"
-                        android:layout_marginStart="4dp"
-                        android:layout_marginEnd="4dp"
-                        android:layout_weight="1"
-                        android:background="@drawable/bg_kpi_tile"
-                        android:minHeight="112dp"
-                        android:orientation="vertical"
-                        android:padding="12dp">
-
-                        <TextView
-                            style="@style/Text.EX2.KpiLabel"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:maxLines="1"
-                            android:text="@string/journey_kpi_added" />
-
-                        <TextView
-                            android:id="@+id/chargeKpiAddedValue"
-                            style="@style/Text.EX2.KpiValue"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="10dp"
-                            android:text="—" />
-
-                        <TextView
-                            android:id="@+id/chargeKpiAddedUnit"
-                            style="@style/Text.EX2.KpiUnit"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="4dp"
-                            android:text="@string/journey_kpi_added_unit" />
-                    </LinearLayout>
-
-                    <LinearLayout
-                        android:layout_width="0dp"
-                        android:layout_height="match_parent"
-                        android:layout_marginStart="4dp"
-                        android:layout_marginEnd="4dp"
-                        android:layout_weight="1"
-                        android:background="@drawable/bg_kpi_tile"
-                        android:minHeight="112dp"
-                        android:orientation="vertical"
-                        android:padding="12dp">
-
-                        <TextView
-                            style="@style/Text.EX2.KpiLabel"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:maxLines="1"
-                            android:text="@string/journey_kpi_cost" />
-
-                        <TextView
-                            android:id="@+id/chargeKpiCostValue"
-                            style="@style/Text.EX2.KpiValue"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="10dp"
-                            android:maxLines="1"
-                            android:text="—" />
-
-                        <TextView
-                            android:id="@+id/chargeKpiCostUnit"
-                            style="@style/Text.EX2.KpiUnit"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="4dp"
-                            android:maxLines="2"
-                            android:text="@string/journey_kpi_cost_unit" />
-                    </LinearLayout>
-
-                    <LinearLayout
-                        android:layout_width="0dp"
-                        android:layout_height="match_parent"
-                        android:layout_marginStart="4dp"
-                        android:layout_marginEnd="2dp"
-                        android:layout_weight="1"
-                        android:background="@drawable/bg_kpi_tile"
-                        android:minHeight="112dp"
-                        android:orientation="vertical"
-                        android:padding="12dp">
-
-                        <TextView
-                            style="@style/Text.EX2.KpiLabel"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:maxLines="1"
-                            android:text="@string/journey_kpi_power" />
-
-                        <TextView
-                            android:id="@+id/chargeKpiPowerValue"
-                            style="@style/Text.EX2.KpiValue"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="10dp"
-                            android:text="—" />
-
-                        <TextView
-                            android:id="@+id/chargeKpiPowerUnit"
-                            style="@style/Text.EX2.KpiUnit"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="4dp"
-                            android:maxLines="2"
-                            android:text="@string/journey_kpi_power_unit" />
-                    </LinearLayout>
-                </LinearLayout>
-
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="18dp"
-                    android:gravity="center_vertical"
                     android:orientation="horizontal">
 
                     <LinearLayout
@@ -558,56 +398,244 @@
                         android:layout_weight="1"
                         android:orientation="vertical">
 
-                        <TextView
-                            android:id="@+id/chargeListTitle"
-                            style="@style/Text.EX2.Section"
+                        <LinearLayout
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:text="@string/journey_charges_history" />
+                            android:orientation="horizontal">
+                            <LinearLayout
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_margin="6dp"
+                                android:layout_weight="1"
+                                android:background="@drawable/bg_kpi_tile"
+                                android:minHeight="140dp"
+                                android:orientation="vertical"
+                                android:padding="16dp">
+
+                                <TextView
+                                    style="@style/Text.EX2.KpiLabel"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:maxLines="1"
+                                    android:text="@string/journey_kpi_sessions" />
+
+                                <TextView
+                                    android:id="@+id/chargeKpiSessionsValue"
+                                    style="@style/Text.EX2.KpiValue"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="10dp"
+                                    android:text="—" />
+
+                                <TextView
+                                    android:id="@+id/chargeKpiSessionsUnit"
+                                    style="@style/Text.EX2.KpiUnit"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="4dp"
+                                    android:maxLines="2" />
+                            </LinearLayout>
+
+                            <LinearLayout
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="4dp"
+                                android:layout_weight="1"
+                                android:background="@drawable/bg_kpi_tile"
+                                android:minHeight="140dp"
+                                android:orientation="vertical"
+                                android:padding="16dp">
+
+                                <TextView
+                                    style="@style/Text.EX2.KpiLabel"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:maxLines="1"
+                                    android:text="@string/journey_kpi_added" />
+
+                                <TextView
+                                    android:id="@+id/chargeKpiAddedValue"
+                                    style="@style/Text.EX2.KpiValue"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="10dp"
+                                    android:text="—" />
+
+                                <TextView
+                                    android:id="@+id/chargeKpiAddedUnit"
+                                    style="@style/Text.EX2.KpiUnit"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="4dp"
+                                    android:text="@string/journey_kpi_added_unit" />
+                            </LinearLayout>
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="horizontal">
+                            <LinearLayout
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="4dp"
+                                android:layout_weight="1"
+                                android:background="@drawable/bg_kpi_tile"
+                                android:minHeight="140dp"
+                                android:orientation="vertical"
+                                android:padding="16dp">
+
+                                <TextView
+                                    style="@style/Text.EX2.KpiLabel"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:maxLines="1"
+                                    android:text="@string/journey_kpi_cost" />
+
+                                <TextView
+                                    android:id="@+id/chargeKpiCostValue"
+                                    style="@style/Text.EX2.KpiValue"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="10dp"
+                                    android:maxLines="1"
+                                    android:text="—" />
+
+                                <TextView
+                                    android:id="@+id/chargeKpiCostUnit"
+                                    style="@style/Text.EX2.KpiUnit"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="4dp"
+                                    android:maxLines="2"
+                                    android:text="@string/journey_kpi_cost_unit" />
+                            </LinearLayout>
+
+                            <LinearLayout
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="4dp"
+                                android:layout_marginEnd="2dp"
+                                android:layout_weight="1"
+                                android:background="@drawable/bg_kpi_tile"
+                                android:minHeight="140dp"
+                                android:orientation="vertical"
+                                android:padding="16dp">
+
+                                <TextView
+                                    style="@style/Text.EX2.KpiLabel"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:maxLines="1"
+                                    android:text="@string/journey_kpi_power" />
+
+                                <TextView
+                                    android:id="@+id/chargeKpiPowerValue"
+                                    style="@style/Text.EX2.KpiValue"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="10dp"
+                                    android:text="—" />
+
+                                <TextView
+                                    android:id="@+id/chargeKpiPowerUnit"
+                                    style="@style/Text.EX2.KpiUnit"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="4dp"
+                                    android:maxLines="2"
+                                    android:text="@string/journey_kpi_power_unit" />
+                            </LinearLayout>
+                        </LinearLayout>
 
                         <TextView
-                            android:id="@+id/chargeListCount"
-                            style="@style/Text.EX2.Caption"
-                            android:layout_width="match_parent"
+                            style="@style/Text.EX2.GroupLabel"
+                            android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="2dp"
-                            android:textSize="15sp" />
+                            android:layout_marginStart="6dp"
+                            android:layout_marginTop="32dp"
+                            android:text="@string/charge_chart_title" />
+
+                        <com.ex2tools.iv.journey.DailyChart
+                            android:id="@+id/chargeChart"
+                            android:layout_width="match_parent"
+                            android:layout_height="202dp"
+                            android:layout_marginHorizontal="6dp"
+                            android:layout_marginTop="18dp" />
                     </LinearLayout>
 
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/chargeFilter"
-                        style="@style/Widget.EX2.SecondaryButton"
-                        android:layout_width="wrap_content"
-                        android:layout_height="48dp"
-                        android:minWidth="0dp"
-                        android:paddingStart="18dp"
-                        android:paddingEnd="18dp"
-                        android:text="@string/journey_filter"
-                        android:textSize="15sp" />
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="72dp"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="6dp"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
+
+                            <LinearLayout
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:orientation="vertical">
+
+                                <TextView
+                                    android:id="@+id/chargeListTitle"
+                                    style="@style/Text.EX2.GroupLabel"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:text="@string/journey_charges_history" />
+
+                                <TextView
+                                    android:id="@+id/chargeListCount"
+                                    style="@style/Text.EX2.Caption"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="2dp"
+                                    android:textSize="20sp" />
+                            </LinearLayout>
+
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/chargeFilter"
+                                style="@style/Widget.EX2.SecondaryButton"
+                                android:layout_width="wrap_content"
+                                android:layout_height="60dp"
+                                android:minWidth="0dp"
+                                android:paddingStart="18dp"
+                                android:paddingEnd="18dp"
+                                android:text="@string/journey_filter"
+                                android:textSize="20sp" />
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:id="@+id/chargeList"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="8dp"
+                            android:orientation="vertical" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/chargeClear"
+                            style="@style/Widget.EX2.SecondaryButton"
+                            android:layout_width="match_parent"
+                            android:layout_height="60dp"
+                            android:layout_marginTop="16dp"
+                            android:text="@string/journey_clear_charges"
+                            android:textSize="17sp" />
+                    </LinearLayout>
                 </LinearLayout>
-
-                <LinearLayout
-                    android:id="@+id/chargeList"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
-                    android:orientation="vertical" />
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/chargeClear"
-                    style="@style/Widget.EX2.SecondaryButton"
-                    android:layout_width="match_parent"
-                    android:layout_height="60dp"
-                    android:layout_marginTop="16dp"
-                    android:text="@string/journey_clear_charges"
-                    android:textSize="17sp" />
             </LinearLayout>
         </ScrollView>
 
         <!-- ======================= НАСТРОЙКИ ======================= -->
         <ScrollView
             android:id="@+id/journeyPanelSettings"
-            android:layout_width="match_parent"
+            android:layout_width="@dimen/content_width"
             android:layout_height="match_parent"
             android:clipToPadding="false"
             android:fillViewport="true"
@@ -643,7 +671,6 @@
                         android:layout_height="wrap_content"
                         android:text="@string/journey_record_title"
                         android:textColor="@color/flyme_label_level1"
-                        android:textSize="21sp"
                         app:rowDescription="@string/journey_record_note" />
 
                     <com.ex2tools.iv.ui.FlymeSwitchRow
@@ -653,7 +680,6 @@
                         android:layout_marginTop="12dp"
                         android:text="@string/journey_routes_title"
                         android:textColor="@color/flyme_label_level1"
-                        android:textSize="21sp"
                         app:rowDescription="@string/journey_routes_note" />
                 </LinearLayout>
 

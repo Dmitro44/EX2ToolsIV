@@ -52,6 +52,7 @@ public final class CarDriveFragment extends Fragment {
         super.onViewCreated(view, savedInstanceState);
         Context c = requireContext();
         driveGroup = view.findViewById(R.id.driveGroup);
+        if (getActivity() instanceof MainActivity activity) activity.bindDriveIcons(driveGroup);
         regenGroup = view.findViewById(R.id.regenGroup);
         autoApply = view.findViewById(R.id.autoApply);
         applyResult = view.findViewById(R.id.applyResult);

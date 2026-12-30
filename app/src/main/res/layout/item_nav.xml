@@ -2,6 +2,7 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="@dimen/nav_item_height"
+    android:layout_marginBottom="32dp"
     android:background="@drawable/bg_rail_item"
     android:clickable="true"
     android:focusable="true"
@@ -11,7 +12,7 @@
 
     <View
         android:id="@+id/navIndicator"
-        android:layout_width="6dp"
+        android:layout_width="8dp"
         android:layout_height="match_parent"
         android:background="@android:color/transparent" />
 
@@ -19,19 +20,22 @@
         android:id="@+id/navIcon"
         android:layout_width="@dimen/nav_icon"
         android:layout_height="@dimen/nav_icon"
-        android:layout_marginStart="32dp"
+        android:layout_marginStart="50dp"
         android:contentDescription="@string/app_name"
         android:importantForAccessibility="no" />
 
     <TextView
         android:id="@+id/navLabel"
         android:layout_width="0dp"
-        android:layout_height="wrap_content"
+        android:layout_height="match_parent"
+        android:gravity="center_vertical"
+        android:autoSizeTextType="uniform"
+        android:autoSizeMinTextSize="21sp"
+        android:autoSizeMaxTextSize="28sp"
+        android:autoSizeStepGranularity="1sp"
         android:layout_marginStart="24dp"
         android:layout_weight="1"
-        android:ellipsize="end"
-        android:fontFamily="sans-serif"
+        android:fontFamily="sans-serif-medium"
         android:maxLines="1"
-        android:textColor="@color/flyme_label_level1"
-        android:textSize="26sp" />
+        android:textColor="@color/flyme_label_level2" />
 </LinearLayout>

@@ -4,14 +4,23 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent">
 
+    <TextView
+        style="@style/Text.EX2.Title"
+        android:layout_width="wrap_content"
+        android:layout_height="96dp"
+        android:layout_marginStart="24dp"
+        android:gravity="center_vertical"
+        android:text="@string/overview_title" />
+
     <ScrollView
         android:layout_width="@dimen/overview_content_width"
         android:layout_height="match_parent"
         android:layout_gravity="start"
-        android:clipToPadding="false"
+        android:clipToPadding="true"
         android:fillViewport="true"
         android:paddingStart="@dimen/screen_padding"
-        android:paddingTop="48dp"
+        android:layout_marginTop="96dp"
+        android:paddingTop="24dp"
         android:paddingEnd="@dimen/screen_padding"
         android:paddingBottom="@dimen/screen_padding"
         android:scrollbars="none">
@@ -27,16 +36,16 @@
 
     <ImageButton
         android:id="@+id/overviewSettings"
-        android:layout_width="64dp"
-        android:layout_height="64dp"
+        android:layout_width="88dp"
+        android:layout_height="88dp"
         android:layout_gravity="bottom|end"
-        android:layout_marginEnd="28dp"
+        android:layout_marginEnd="72dp"
         android:layout_marginBottom="24dp"
         android:background="@drawable/bg_overview_card"
         android:contentDescription="@string/overview_settings_title"
-        android:padding="18dp"
+        android:padding="20dp"
         android:scaleType="fitCenter"
         android:src="@drawable/ic_settings"
-        android:tint="@color/flyme_label_level1" />
+        app:tint="@color/flyme_label_level1" />
 
 </FrameLayout>

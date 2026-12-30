@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
-    android:layout_width="match_parent"
+    android:layout_width="@dimen/content_width"
     android:layout_height="match_parent"
     android:fillViewport="true"
     android:padding="24dp"
@@ -9,98 +9,124 @@
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:gravity="center"
         android:orientation="vertical">
-
-        <ImageView
-            android:id="@+id/infoLogo"
-            android:layout_width="160dp"
-            android:layout_height="160dp"
-            android:contentDescription="@string/logo_desc"
-            android:src="@drawable/new_logo" />
 
         <TextView
             style="@style/Text.EX2.Title"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="24dp"
-            android:gravity="center"
-            android:text="@string/app_name"
-            android:textAlignment="center" />
+            android:text="@string/info_title" />
 
-        <TextView
-            android:id="@+id/infoVersion"
-            style="@style/Text.EX2.Caption"
+        <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:gravity="center"
-            android:textAlignment="center" />
+            android:layout_marginTop="56dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
 
-        <TextView
-            style="@style/Text.EX2.Body"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="32dp"
-            android:gravity="center"
-            android:text="@string/info_description"
-            android:textAlignment="center" />
-
-        <TextView
-            style="@style/Text.EX2.Caption"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
-            android:gravity="center"
-            android:text="@string/info_note"
-            android:textAlignment="center" />
-
-        <com.google.android.material.card.MaterialCardView
-            style="@style/Widget.EX2.Card"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="16dp">
+            <ImageView
+                android:id="@+id/infoLogo"
+                android:layout_width="90dp"
+                android:layout_height="90dp"
+                android:contentDescription="@string/logo_desc"
+                android:src="@drawable/new_logo" />
 
             <TextView
-                style="@style/Text.EX2.Caption"
-                android:layout_width="match_parent"
+                style="@style/Text.EX2.Title"
+                android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:gravity="center"
-                android:padding="16dp"
-                android:text="@string/info_disclaimer"
-                android:textAlignment="center"
-                android:textColor="@color/flyme_label_level1"
-                android:textStyle="bold" />
-        </com.google.android.material.card.MaterialCardView>
-
-        <View
-            android:layout_width="match_parent"
-            android:layout_height="1dp"
-            android:layout_marginTop="32dp"
-            android:background="@color/flyme_fill_b2" />
-
-        <ImageView
-            android:layout_width="440dp"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="32dp"
-            android:adjustViewBounds="true"
-            android:contentDescription="@string/logo_desc"
-            android:scaleType="fitCenter"
-            android:src="@drawable/dev_logo" />
+                android:layout_marginStart="24dp"
+                android:text="@string/app_name"
+                android:textSize="56sp" />
+        </LinearLayout>
 
         <TextView
             style="@style/Text.EX2.Caption"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="24dp"
+            android:layout_marginBottom="24dp"
+            android:text="@string/info_description" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:minHeight="88dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                style="@style/Text.EX2.Body"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="@string/info_version_label" />
+
+            <TextView
+                android:id="@+id/infoVersion"
+                style="@style/Text.EX2.ListTitle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:textColor="@color/settings_accent" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:minHeight="88dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                style="@style/Text.EX2.Body"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="@string/info_build_label" />
+
+            <TextView
+                android:id="@+id/infoBuild"
+                style="@style/Text.EX2.ListTitle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:textColor="@color/settings_accent" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:minHeight="88dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                style="@style/Text.EX2.Body"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="@string/info_developer" />
+
+            <TextView
+                android:text="@string/info_developer_value"
+                style="@style/Text.EX2.ListTitle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:textColor="@color/settings_accent" />
+        </LinearLayout>
+
+        <TextView
+            style="@style/Text.EX2.GroupLabel"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="28dp"
-            android:gravity="center"
+            android:gravity="start"
             android:text="@string/info_supported_by"
-            android:textAlignment="center" />
+            android:textAlignment="viewStart" />
 
         <LinearLayout
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_gravity="center_horizontal"
+            android:layout_gravity="start"
             android:layout_marginTop="10dp"
             android:gravity="center_vertical"
             android:orientation="horizontal">
@@ -123,7 +149,7 @@
         <LinearLayout
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_gravity="center_horizontal"
+            android:layout_gravity="start"
             android:layout_marginTop="10dp"
             android:gravity="center_vertical"
             android:orientation="horizontal">
@@ -142,5 +168,27 @@
                 android:text="@string/info_support_starapps"
                 android:textColor="@color/flyme_label_level1" />
         </LinearLayout>
+
+        <TextView
+            style="@style/Text.EX2.Caption"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="32dp"
+            android:text="@string/info_note" />
+
+        <TextView
+            style="@style/Text.EX2.Caption"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:text="@string/info_disclaimer" />
+
+        <ImageView
+            android:layout_width="320dp"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="24dp"
+            android:adjustViewBounds="true"
+            android:contentDescription="@string/logo_desc"
+            android:src="@drawable/dev_logo" />
     </LinearLayout>
 </ScrollView>

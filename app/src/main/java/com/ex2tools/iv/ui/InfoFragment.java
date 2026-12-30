@@ -25,13 +25,17 @@ public final class InfoFragment extends Fragment {
     @Override
     public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
         TextView version = view.findViewById(R.id.infoVersion);
-        String ver = "0.8.0";
+        TextView build = view.findViewById(R.id.infoBuild);
+        Context c = requireContext();
         try {
-            Context c = requireContext();
-            ver = c.getPackageManager().getPackageInfo(c.getPackageName(), 0).versionName;
-        } catch (Throwable ignored) {
+            android.content.pm.PackageInfo info = c.getPackageManager()
+                    .getPackageInfo(c.getPackageName(), 0);
+            version.setText(info.versionName);
+            build.setText(String.valueOf(info.getLongVersionCode()));
+        } catch (android.content.pm.PackageManager.NameNotFoundException ignored) {
+            version.setText(R.string.overview_no_data);
+            build.setText(R.string.overview_no_data);
         }
-        version.setText(getString(R.string.info_version, ver));
 
         // Скрытый вход в локальный веб-интерфейс (PWA): 5 нажатий по логотипу.
         View logo = view.findViewById(R.id.infoLogo);

@@ -43,7 +43,33 @@ import java.util.Locale;
 import java.util.function.IntConsumer;
 
 /** Экран климат-контроля: цель, датчик, ключ, оверлей. */
-public final class ClimateFragment extends Fragment {
+public final class ClimateFragment extends Fragment implements SearchNavigable {
+    private static final String STATE_TAB = "climate.tab";
+    private int selectedTab = R.id.climateTemperatureTab;
+
+    @Override
+    public void onSaveInstanceState(@NonNull Bundle outState) {
+        super.onSaveInstanceState(outState);
+        outState.putInt(STATE_TAB, selectedTab);
+    }
+
+    @Override
+    public void openSearchTarget(String target) {
+        FlymeSegmentedGroup tabs = requireView().findViewById(R.id.climateTabs);
+        tabs.check("sensor".equals(target) ? R.id.climateSensorTab
+                : "flex".equals(target) ? R.id.climateFlexTab : R.id.climateTemperatureTab);
+    }
+
+    private void displayTab(View root, int tab) {
+        selectedTab = tab;
+        root.findViewById(R.id.climateTemperaturePanel).setVisibility(
+                tab == R.id.climateTemperatureTab ? View.VISIBLE : View.GONE);
+        thermostatRows.setVisibility(tab == R.id.climateFlexTab ? View.VISIBLE : View.GONE);
+        root.findViewById(R.id.climateSensorPanel).setVisibility(
+                tab == R.id.climateSensorTab ? View.VISIBLE : View.GONE);
+        root.findViewById(R.id.climateScroll).scrollTo(0, 0);
+    }
+
 
     private static final int REQ_LOCATION = 41;
 
@@ -147,6 +173,13 @@ public final class ClimateFragment extends Fragment {
             Thermostat.onSettingsChanged(requireContext());
         });
         buildThermostatRows(c);
+
+        FlymeSegmentedGroup tabs = view.findViewById(R.id.climateTabs);
+        if (savedInstanceState != null) selectedTab = savedInstanceState.getInt(STATE_TAB, selectedTab);
+        tabs.addOnButtonCheckedListener((group, id, checked) -> {
+            if (checked) displayTab(view, id);
+        });
+        tabs.check(selectedTab);
 
         updateUi();
     }
@@ -308,14 +341,14 @@ public final class ClimateFragment extends Fragment {
     private TextView addThermostatRow(Context c, int topMargin) {
         TextView tv = new TextView(c);
         tv.setTextColor(c.getColor(R.color.flyme_label_level1));
-        tv.setTextSize(19f);
+        tv.setTextSize(22f);
         tv.setBackgroundResource(R.drawable.flyme_button_background);
         tv.setPadding(dp(20), 0, dp(20), 0);
         tv.setGravity(Gravity.CENTER_VERTICAL);
         tv.setSingleLine(true);
         tv.setEllipsize(android.text.TextUtils.TruncateAt.END);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(64));
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(80));
         lp.topMargin = dp(topMargin);
         thermostatRows.addView(tv, lp);
         return tv;
@@ -721,10 +754,10 @@ public final class ClimateFragment extends Fragment {
         macView.setText(initialMac == null ? "" : initialMac);
         keyView.setText(initialKey == null ? "" : initialKey);
         LinearLayout.LayoutParams mp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(64));
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(80));
         box.addView(macView, mp);
         LinearLayout.LayoutParams kp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(64));
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(80));
         kp.topMargin = dp(12);
         box.addView(keyView, kp);
         new FlymeDialogBuilder(c)

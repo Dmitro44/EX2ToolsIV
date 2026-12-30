@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
-    android:layout_width="match_parent"
+    android:layout_width="@dimen/content_width"
     android:layout_height="match_parent"
-    android:clipToPadding="false"
+    android:clipToPadding="true"
     android:fillViewport="true"
     android:paddingStart="24dp"
     android:paddingTop="12dp"
@@ -16,14 +16,8 @@
         android:orientation="vertical"
         android:paddingBottom="48dp">
 
-        <TextView
-            style="@style/Text.EX2.GroupLabel"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="@string/settings_section_drive" />
-
         <com.google.android.material.card.MaterialCardView
-            style="@style/Widget.EX2.Card"
+            style="@style/Widget.EX2.Block"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="12dp">
@@ -31,11 +25,11 @@
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_margin="@dimen/card_padding"
+                android:layout_marginVertical="8dp"
                 android:orientation="vertical">
 
                 <TextView
-                    style="@style/Text.EX2.Section"
+                    style="@style/Text.EX2.Body"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:text="@string/drive_title" />
@@ -44,60 +38,46 @@
                     android:id="@+id/driveGroup"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="16dp">
+                    android:layout_marginTop="24dp"
+                    app:twoColumnTiles="true">
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/driveEco"
-                        style="@style/Widget.EX2.Toggle"
-                        android:layout_width="0dp"
-                        android:layout_height="72dp"
-                        android:layout_weight="1"
-                        android:minWidth="0dp"
-                        android:paddingStart="4dp"
-                        android:paddingEnd="4dp"
-                        android:text="@string/drive_eco" />
+                        style="@style/Widget.EX2.DriveTile"
+                        android:text="@string/drive_eco_tile"
+                        app:icon="@drawable/ex2_mode_eco" />
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/driveComfort"
-                        style="@style/Widget.EX2.Toggle"
-                        android:layout_width="0dp"
-                        android:layout_height="72dp"
-                        android:layout_weight="1"
-                        android:minWidth="0dp"
-                        android:paddingStart="4dp"
-                        android:paddingEnd="4dp"
-                        android:text="@string/drive_comfort" />
+                        style="@style/Widget.EX2.DriveTile"
+                        android:text="@string/drive_comfort"
+                        app:icon="@drawable/ex2_mode_comfort" />
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/driveSport"
-                        style="@style/Widget.EX2.Toggle"
-                        android:layout_width="0dp"
-                        android:layout_height="72dp"
-                        android:layout_weight="1"
-                        android:minWidth="0dp"
-                        android:paddingStart="4dp"
-                        android:paddingEnd="4dp"
-                        android:text="@string/drive_sport" />
+                        style="@style/Widget.EX2.DriveTile"
+                        android:text="@string/drive_sport"
+                        app:icon="@drawable/ex2_mode_sport" />
                 </com.ex2tools.iv.ui.FlymeSegmentedGroup>
 
                 <TextView
-                    style="@style/Text.EX2.Section"
+                    style="@style/Text.EX2.Body"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="28dp"
+                    android:layout_marginTop="48dp"
                     android:text="@string/regen_title" />
 
                 <com.ex2tools.iv.ui.FlymeSegmentedGroup
                     android:id="@+id/regenGroup"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="16dp">
+                    android:layout_marginTop="24dp">
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/regenWeak"
                         style="@style/Widget.EX2.Toggle"
                         android:layout_width="0dp"
-                        android:layout_height="72dp"
+                        android:layout_height="80dp"
                         android:layout_weight="1"
                         android:minWidth="0dp"
                         android:paddingStart="4dp"
@@ -108,7 +88,7 @@
                         android:id="@+id/regenMedium"
                         style="@style/Widget.EX2.Toggle"
                         android:layout_width="0dp"
-                        android:layout_height="72dp"
+                        android:layout_height="80dp"
                         android:layout_weight="1"
                         android:minWidth="0dp"
                         android:paddingStart="4dp"
@@ -119,7 +99,7 @@
                         android:id="@+id/regenStrong"
                         style="@style/Widget.EX2.Toggle"
                         android:layout_width="0dp"
-                        android:layout_height="72dp"
+                        android:layout_height="80dp"
                         android:layout_weight="1"
                         android:minWidth="0dp"
                         android:paddingStart="4dp"
@@ -134,7 +114,6 @@
                     android:layout_marginTop="12dp"
                     android:text="@string/auto_apply"
                     android:textColor="@color/flyme_label_level1"
-                    android:textSize="22sp"
                     app:rowDescription="@string/auto_apply_note" />
 
                 <TextView
