@@ -146,6 +146,8 @@ public final class FlymeSegmentedGroup extends LinearLayout {
                 boolean selected = child.getId() == checkedId;
                 MaterialButton button = (MaterialButton) child;
                 button.setChecked(selected);
+                // Flyme drawable selectors use state_selected, MaterialButton uses state_checked.
+                if (tiles) button.setSelected(selected);
                 if (indicator != null) {
                     button.setTypeface(Typeface.create(
                             selected ? "sans-serif-medium" : "sans-serif", Typeface.NORMAL));

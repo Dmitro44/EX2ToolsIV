@@ -243,6 +243,10 @@ public final class MainActivity extends AppCompatActivity {
         refreshScenariosNav();
     }
 
+    public void bindDriveIcons(View group) {
+        artwork.bindDriveIcons(group);
+    }
+
     public void onSettingsTabChanged(Fragment section, int tab) {
         for (int i = 0; i < fragments.length; i++) {
             if (fragments[i] == section && sectionTabs[i] != tab) {

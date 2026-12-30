@@ -175,12 +175,12 @@
         <item name="android:layout_width">wrap_content</item>
         <item name="android:layout_height">wrap_content</item>
         <item name="android:gravity">start|center_vertical</item>
-        <item name="android:paddingStart">24dp</item>
+        <item name="android:paddingStart">28dp</item>
         <item name="android:paddingEnd">16dp</item>
         <item name="android:textSize">26sp</item>
         <item name="iconGravity">start</item>
-        <item name="iconPadding">8dp</item>
-        <item name="iconSize">56dp</item>
+        <item name="iconPadding">12dp</item>
+        <item name="iconSize">48dp</item>
         <item name="iconTint">@color/toggle_text</item>
         <item name="backgroundTint">@color/drive_tile_fill</item>
     </style>

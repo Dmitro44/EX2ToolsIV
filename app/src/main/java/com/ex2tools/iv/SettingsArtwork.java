@@ -7,6 +7,9 @@ import android.content.res.Configuration;
 import android.content.res.Resources;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
+import android.view.View;
+
+import com.google.android.material.button.MaterialButton;
 
 /** Read the matching day/night illustration from the system settings package, if installed. */
 final class SettingsArtwork {
@@ -33,6 +36,20 @@ final class SettingsArtwork {
             if ("bg_display".equals(name)) return context.getDrawable(R.drawable.hero_settings);
         }
         return new ColorDrawable(context.getColor(R.color.flyme_window_background));
+    }
+
+    void bindDriveIcons(View group) {
+        // GeelyAutoSettings on EX2 uses the extend_range selector for the circular ECO badge.
+        bindIcon(group.findViewById(R.id.driveEco), "seletor_drive_mode_extend_range");
+        bindIcon(group.findViewById(R.id.driveComfort), "seletor_drive_mode_comfort");
+        bindIcon(group.findViewById(R.id.driveSport), "seletor_drive_mode_performance");
+    }
+
+    private void bindIcon(MaterialButton button, String selector) {
+        Drawable icon = systemDrawable(button.getContext(), selector);
+        if (icon == null) return; // Keep the bundled XML icon on other firmware.
+        button.setIconTint(null);
+        button.setIcon(icon);
     }
 
     private Drawable systemDrawable(Context context, String name) {
