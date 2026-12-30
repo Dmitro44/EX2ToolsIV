@@ -1,12 +1,15 @@
 package com.ex2tools.iv.ui;
 
+import android.Manifest;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.content.pm.PackageManager;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.provider.Settings;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.widget.LinearLayout;
@@ -20,6 +23,7 @@ import androidx.fragment.app.Fragment;
 
 import com.ex2tools.iv.Actions;
 import com.ex2tools.iv.LogStore;
+import com.ex2tools.iv.MainActivity;
 import com.ex2tools.iv.Prefs;
 import com.ex2tools.iv.R;
 import com.ex2tools.iv.apps.SteeringPatch;
@@ -27,6 +31,8 @@ import com.ex2tools.iv.media.MediaBridgeService;
 import com.ex2tools.iv.service.MicToastSuppressor;
 import com.ex2tools.iv.voice.SteeringButton;
 import com.ex2tools.iv.voice.SteeringKeysService;
+import com.ex2tools.iv.voice.VoiceCalls;
+import com.ex2tools.iv.voice.VoiceService;
 
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -41,6 +47,21 @@ public final class SteeringFragment extends Fragment {
     private boolean changing;
     private boolean started;
     private SteeringPatch.State lastState;
+    private static final int REQ_MIC = 7100;
+    private FlymeSwitchRow voiceEnable;
+    private FlymeSwitchRow voiceWake;
+    private FlymeSwitchRow voiceMicKey;
+    private FlymeSwitchRow voiceOverlay;
+    private TextView voiceStatus;
+    private TextView voiceLast;
+    private boolean pendingVoiceStart;
+    private boolean pendingVoiceTest;
+    private final Runnable voiceTick = new Runnable() {
+        @Override public void run() {
+            updateVoiceState();
+            main.postDelayed(this, 500L);
+        }
+    };
 
     private final BroadcastReceiver updates = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) {
@@ -78,6 +99,155 @@ public final class SteeringFragment extends Fragment {
             Prefs.setHideMicToast(requireContext(), checked);
             MicToastSuppressor.apply(requireContext());
         });
+
+        bindVoice(view);
+    }
+
+    private void bindVoice(View view) {
+        Context c = requireContext();
+        voiceEnable = view.findViewById(R.id.voiceEnable);
+        voiceWake = view.findViewById(R.id.voiceWake);
+        voiceMicKey = view.findViewById(R.id.voiceMicKey);
+        voiceOverlay = view.findViewById(R.id.voiceOverlay);
+        voiceStatus = view.findViewById(R.id.voiceStatus);
+        voiceLast = view.findViewById(R.id.voiceLast);
+
+        voiceEnable.setChecked(Prefs.voiceEnabled(c));
+        voiceEnable.setOnCheckedChangeListener((b, checked) -> {
+            Prefs.setVoiceEnabled(c, checked);
+            if (!checked) {
+                VoiceService.stop(c);
+                updateVoiceState();
+                return;
+            }
+            VoiceCalls.ensurePermissions(c);
+            if (!hasMic(c)) {
+                pendingVoiceStart = true;
+                requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQ_MIC);
+            } else {
+                VoiceService.start(c);
+            }
+            updateVoiceState();
+        });
+
+        voiceWake.setChecked(Prefs.voiceWake(c));
+        voiceWake.setOnCheckedChangeListener((b, checked) -> {
+            Prefs.setVoiceWake(c, checked);
+            VoiceService.sync(c);
+        });
+
+        voiceMicKey.setChecked(Prefs.voiceMicKey(c));
+        voiceMicKey.setOnCheckedChangeListener((b, checked) -> {
+            Prefs.setVoiceMicKey(c, checked);
+            VoiceService.sync(c);
+        });
+
+        voiceOverlay.setChecked(Prefs.voiceOverlay(c));
+        voiceOverlay.setOnCheckedChangeListener((b, checked) -> Prefs.setVoiceOverlay(c, checked));
+
+        view.findViewById(R.id.voiceTest).setOnClickListener(v -> {
+            if (!Prefs.voiceEnabled(c)) {
+                voiceEnable.setChecked(true);
+                return;
+            }
+            if (!hasMic(c)) {
+                pendingVoiceTest = true;
+                requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQ_MIC);
+                return;
+            }
+            VoiceService.listen(c);
+            updateVoiceState();
+        });
+
+        view.findViewById(R.id.voicePermissions).setOnClickListener(v -> {
+            VoiceCalls.ensurePermissions(c);
+            if (!hasMic(c)) {
+                pendingVoiceStart = true;
+                requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQ_MIC);
+            } else if (!Settings.canDrawOverlays(c)) {
+                Toast.makeText(c, R.string.voice_permission_overlay, Toast.LENGTH_LONG).show();
+                if (requireActivity() instanceof MainActivity) {
+                    ((MainActivity) requireActivity()).openOverlaySettings();
+                }
+            } else {
+                Toast.makeText(c, R.string.voice_permissions_ok, Toast.LENGTH_SHORT).show();
+            }
+        });
+
+        view.findViewById(R.id.voiceCommandsInfo).setOnClickListener(v -> VoiceCommandsDialog.show(c));
+        view.findViewById(R.id.voiceCustomCommands).setOnClickListener(v -> CustomCommandsDialog.show(c));
+        updateVoiceState();
+    }
+
+    private boolean hasMic(Context c) {
+        return ContextCompat.checkSelfPermission(c, Manifest.permission.RECORD_AUDIO)
+                == PackageManager.PERMISSION_GRANTED;
+    }
+
+    private void updateVoiceState() {
+        if (!isAdded() || voiceStatus == null) return;
+        Context c = requireContext();
+        boolean enabled = Prefs.voiceEnabled(c);
+        if (!enabled) {
+            voiceStatus.setText(R.string.voice_status_disabled);
+        } else {
+            String state = VoiceService.state();
+            switch (state) {
+                case "unpacking":
+                    voiceStatus.setText(R.string.voice_model_unpack);
+                    break;
+                case "loading":
+                    voiceStatus.setText(R.string.voice_model_loading);
+                    break;
+                case "ready":
+                    voiceStatus.setText(Prefs.voiceWake(c)
+                            ? R.string.voice_wake_listening : R.string.voice_model_ready);
+                    break;
+                case "wake":
+                    voiceStatus.setText(R.string.voice_wake_listening);
+                    break;
+                case "command":
+                    voiceStatus.setText(R.string.voice_command_listening);
+                    break;
+                case "mic_denied":
+                    voiceStatus.setText(R.string.voice_permission_mic);
+                    break;
+                case "error":
+                    voiceStatus.setText(R.string.voice_model_error);
+                    break;
+                default:
+                    voiceStatus.setText(VoiceService.isRunning()
+                            ? R.string.voice_model_loading : R.string.voice_status_disabled);
+                    break;
+            }
+        }
+        String text = VoiceService.lastText();
+        voiceLast.setText(text == null || text.isEmpty() ? ""
+                : getString(R.string.voice_last_fmt, text));
+    }
+
+    @Override public void onRequestPermissionsResult(int requestCode, @NonNull String[] permissions,
+                                                   @NonNull int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode != REQ_MIC || !isAdded()) return;
+        boolean granted = grantResults.length > 0
+                && grantResults[0] == PackageManager.PERMISSION_GRANTED;
+        if (!granted) {
+            pendingVoiceStart = false;
+            pendingVoiceTest = false;
+            Toast.makeText(requireContext(), R.string.voice_permission_mic, Toast.LENGTH_LONG).show();
+            voiceEnable.setChecked(false);
+            return;
+        }
+        if (pendingVoiceStart) {
+            pendingVoiceStart = false;
+            VoiceService.start(requireContext());
+        }
+        if (pendingVoiceTest) {
+            pendingVoiceTest = false;
+            VoiceService.listen(requireContext());
+        }
+        updateVoiceState();
     }
 
     private void bindAssignments(LinearLayout list) {
@@ -118,11 +288,13 @@ public final class SteeringFragment extends Fragment {
         filter.addDataScheme("package");
         ContextCompat.registerReceiver(requireContext(), updates, filter, ContextCompat.RECEIVER_NOT_EXPORTED);
         refreshState();
+        main.post(voiceTick);
     }
 
     @Override public void onStop() {
         started = false;
         main.removeCallbacks(retry);
+        main.removeCallbacks(voiceTick);
         requireContext().unregisterReceiver(updates);
         super.onStop();
     }

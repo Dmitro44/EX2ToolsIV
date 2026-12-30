@@ -50,6 +50,7 @@ public final class ScenarioEngine {
     }
 
     private static final class RunState {
+        boolean force;
         boolean stopped;
         boolean limit;
         boolean cancelled;
@@ -159,6 +160,9 @@ public final class ScenarioEngine {
                         ScenarioForeground.foregroundPackage(c));
             case ScenarioTypes.C_WIFI:
                 return Telemetry.wifiEnabled(c) == rule.bool("on", true);
+            case ScenarioTypes.C_BLUETOOTH:
+                return com.ex2tools.iv.voice.SystemControls.bluetoothEnabled(c)
+                        == rule.bool("on", true);
             case ScenarioTypes.C_CALL:
                 return rule.string("state", "idle").equals(callState(c));
             case ScenarioTypes.C_VARIABLE:
@@ -189,6 +193,20 @@ public final class ScenarioEngine {
         }
     }
 
+    /** Runs standalone action rules (voice custom commands). Call from a worker thread. */
+    public static void runVoiceActions(Context c, java.util.List<ScenarioRule> actions) {
+        if (actions == null || actions.isEmpty()) return;
+        Scenario scenario = new Scenario("Голосовая команда");
+        ScenarioContext ctx = new ScenarioContext(new JSONObject());
+        RunState state = new RunState();
+        state.force = true;
+        try {
+            executeRules(c, scenario, actions, ctx, state, 0);
+        } catch (Throwable t) {
+            LogStore.add(c, "voice action failed: " + t);
+        }
+    }
+
     public static void run(Context c, Scenario scenario, String triggerType) {
         run(c, scenario, triggerType, new JSONObject(), false);
     }
@@ -206,10 +224,12 @@ public final class ScenarioEngine {
             return;
         }
         ScenarioContext ctx = new ScenarioContext(triggerData);
-        if (!conditionsMet(c, scenario, ctx)) return;
-        LogStore.add(c, "scenario " + scenario.name + ": run " + triggerType);
-        ScenarioJournal.add(c, scenario.name, triggerType, "RUN", "");
+        if (!force && !conditionsMet(c, scenario, ctx)) return;
+        LogStore.add(c, "scenario " + scenario.name + ": run " + triggerType
+                + (force ? " (test)" : ""));
+        ScenarioJournal.add(c, scenario.name, triggerType, "RUN", force ? "тест" : "");
         RunState state = new RunState();
+        state.force = force;
         String result = "OK";
         String message = "";
         ScenarioService.registerActive(scenario.id, ctx);
@@ -239,7 +259,7 @@ public final class ScenarioEngine {
             message = String.valueOf(t);
             LogStore.add(c, "scenario " + scenario.name + " failed: " + t);
         } finally {
-            ScenarioService.unregisterActive(scenario.id);
+            ScenarioService.unregisterActive(scenario.id, ctx);
         }
         long elapsed = ctx.elapsedMs();
         ScenarioJournal.add(c, scenario.name, triggerType, result,
@@ -258,7 +278,7 @@ public final class ScenarioEngine {
                 return;
             }
             if (state.stopped) return;
-            if (depth == 0 && !environmentalConditionsMet(c, scenario, ctx)) {
+            if (depth == 0 && !state.force && !environmentalConditionsMet(c, scenario, ctx)) {
                 state.conditionStop = true;
                 return;
             }
@@ -289,8 +309,18 @@ public final class ScenarioEngine {
             case ScenarioTypes.A_OPEN_APP:
                 openApp(c, scenario, ScenarioValue.resolve(c, ctx, action.string("package", "")));
                 break;
+            case ScenarioTypes.A_MINIMIZE:
+                long minimizeDelay = Math.max(0L, Math.min(30_000L,
+                        action.integer("ms", 1500)));
+                sleep(c, ctx, minimizeDelay);
+                minimizeToHome(c);
+                break;
+            case ScenarioTypes.A_BLUETOOTH:
+                com.ex2tools.iv.voice.SystemControls.setBluetoothEnabled(c,
+                        action.bool("on", true));
+                break;
             case ScenarioTypes.A_WAIT:
-                sleep(c, ctx, Math.max(0L, Math.min(60_000L, action.integer("ms", 1000))));
+                sleep(c, ctx, Math.max(0L, Math.min(86_400_000L, action.integer("ms", 1000))));
                 break;
             case ScenarioTypes.A_WAIT_UNTIL:
                 waitUntil(c, scenario, action, ctx, state, depth);
@@ -324,6 +354,15 @@ public final class ScenarioEngine {
                 String text = ScenarioValue.resolve(c, ctx, action.string("text", ""));
                 NotificationHelper.scenarioNotice(c, text.isEmpty()
                         ? scenario.name : scenario.name + ": " + text);
+                break;
+            case ScenarioTypes.A_MEDIA_PLAY_PAUSE:
+                com.ex2tools.iv.media.MediaSessionWatcher.togglePlayPause(c);
+                break;
+            case ScenarioTypes.A_MEDIA_PLAY:
+                com.ex2tools.iv.media.MediaSessionWatcher.play(c);
+                break;
+            case ScenarioTypes.A_MEDIA_PAUSE:
+                com.ex2tools.iv.media.MediaSessionWatcher.pause(c);
                 break;
             case ScenarioTypes.A_SET_VAR:
                 ctx.set(c, action.string("name", ""),
@@ -465,7 +504,7 @@ public final class ScenarioEngine {
     private static void waitUntil(Context c, Scenario scenario, ScenarioRule action,
                                   ScenarioContext ctx, RunState state, int depth)
             throws InterruptedException {
-        long timeout = Math.max(0L, Math.min(300_000L, action.integer("timeoutMs", 10_000)));
+        long timeout = Math.max(0L, Math.min(86_400_000L, action.integer("timeoutMs", 10_000)));
         long deadline = System.currentTimeMillis() + timeout;
         while (!ctx.cancelled() && !state.stopped) {
             if (paramsConditionsMet(c, action, ctx, "conditions")) return;
@@ -536,6 +575,19 @@ public final class ScenarioEngine {
         }
     }
 
+    private static void minimizeToHome(Context c) {
+        try {
+            Intent home = new Intent(Intent.ACTION_MAIN);
+            home.addCategory(Intent.CATEGORY_HOME);
+            home.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
+                    | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
+            c.startActivity(home);
+            LogStore.add(c, "scenario: minimized to home");
+        } catch (Throwable t) {
+            LogStore.add(c, "scenario: minimize failed: " + t);
+        }
+    }
+
     private static void openApp(Context c, Scenario scenario, String pkg) {
         if (pkg == null || pkg.isEmpty()) {
             ScenarioJournal.add(c, scenario.name, "OPEN_APP", "FAIL", "пустой пакет");
@@ -583,7 +635,7 @@ public final class ScenarioEngine {
         }
     }
 
-    private static void closeApp(Context c, String pkg) {
+    public static void closeApp(Context c, String pkg) {
         if (pkg == null || pkg.isEmpty()) return;
         boolean closed = false;
         try {
@@ -766,6 +818,8 @@ public final class ScenarioEngine {
     private static boolean gearMatches(Context c, String gear) {
         int value = Telemetry.gear(c);
         if ("P".equals(gear)) return value == CarProps.GEAR_PARK;
+        if ("R".equals(gear)) return value == CarProps.GEAR_REVERSE;
+        if ("N".equals(gear)) return value == CarProps.GEAR_NEUTRAL;
         if ("D".equals(gear)) return value == CarProps.GEAR_DRIVE;
         return false;
     }
@@ -783,13 +837,27 @@ public final class ScenarioEngine {
         return calendar.get(Calendar.HOUR_OF_DAY) * 60 + calendar.get(Calendar.MINUTE);
     }
 
-    private static int parseMinutes(String raw, int fallback) {
+    public static String normalizeTime(String raw) {
+        if (raw == null) return null;
+        String value = raw.trim().replace('.', ':').replace('-', ':').replace(' ', ':');
+        String[] parts = value.split(":");
+        if (parts.length != 2) return null;
         try {
-            Date date = new SimpleDateFormat("HH:mm", Locale.US).parse(raw);
-            if (date == null) return fallback;
-            Calendar calendar = Calendar.getInstance();
-            calendar.setTime(date);
-            return calendar.get(Calendar.HOUR_OF_DAY) * 60 + calendar.get(Calendar.MINUTE);
+            int hour = Integer.parseInt(parts[0].trim());
+            int minute = Integer.parseInt(parts[1].trim());
+            if (hour < 0 || hour > 23 || minute < 0 || minute > 59) return null;
+            return String.format(Locale.US, "%02d:%02d", hour, minute);
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    public static int parseMinutes(String raw, int fallback) {
+        String value = normalizeTime(raw);
+        if (value == null) return fallback;
+        try {
+            String[] parts = value.split(":");
+            return Integer.parseInt(parts[0]) * 60 + Integer.parseInt(parts[1]);
         } catch (Throwable t) {
             return fallback;
         }

@@ -77,12 +77,9 @@ public final class Ttl65 {
     }
 
     private static String runBest(String script, String successMarker) {
-        String local = runLocalAdb(script);
-        if (local != null && local.contains(successMarker)) return local;
-        String direct = runDirect(script);
-        if (direct.contains(successMarker)) return direct;
-        if (local == null) return direct;
-        return local + "\nDIRECT:\n" + direct;
+        // Local adbd ports differ between firmware builds and the app's own shell
+        // has no CAP_NET_ADMIN, so try local ADB, then su, then direct shell.
+        return PrivilegedShell.runBest(script, successMarker, 45000);
     }
 
     private static String runLocalAdb(String script) {

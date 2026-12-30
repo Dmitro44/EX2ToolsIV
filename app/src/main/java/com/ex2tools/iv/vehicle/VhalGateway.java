@@ -14,7 +14,7 @@ public final class VhalGateway {
     private static volatile VhalGateway instance;
 
     private Car car;
-    private CarPropertyManager cpm;
+    private volatile CarPropertyManager cpm;
     private Context appContext;
     private CapabilityRegistry capabilities;
 
@@ -33,9 +33,23 @@ public final class VhalGateway {
     }
 
     public synchronized boolean ensure(Context context) {
-        if (cpm != null) return true;
-        try {
+        if (appContext == null) {
             appContext = context.getApplicationContext();
+        }
+        if (car != null) {
+            boolean connected = false;
+            try {
+                connected = car.isConnected();
+            } catch (Throwable ignored) {
+            }
+            if (!connected) {
+                LogStore.add(appContext, "VhalGateway: car disconnected, reconnecting");
+                closeLocked();
+            } else if (cpm != null) {
+                return true;
+            }
+        }
+        try {
             if (car == null) {
                 car = Car.createCar(appContext);
             }
@@ -49,8 +63,10 @@ public final class VhalGateway {
                 return true;
             }
             LogStore.add(appContext, "VhalGateway: property manager unavailable");
+            closeLocked();
         } catch (Throwable t) {
             LogStore.add(appContext, "VhalGateway connect failed: " + t);
+            closeLocked();
         }
         return false;
     }
@@ -147,6 +163,11 @@ public final class VhalGateway {
     }
 
     public synchronized void close() {
+        closeLocked();
+        Log.i("VhalGateway", "closed");
+    }
+
+    private void closeLocked() {
         try {
             if (car != null) car.disconnect();
         } catch (Throwable ignored) {
@@ -154,6 +175,5 @@ public final class VhalGateway {
         car = null;
         cpm = null;
         capabilities = null;
-        Log.i("VhalGateway", "closed");
     }
 }

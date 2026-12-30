@@ -48,7 +48,18 @@ public final class VoiceCommandsDialog {
                     "«Открой навигатор» / «музыку» / «радио»",
                     "«Открой браузер» / «YouTube»",
                     "«Открой <название приложения>»",
-                    "«Сверни» / «На рабочий стол»"}
+                    "«Закрой <название приложения>» / «Сверни»"},
+            {"Виджеты",
+                    "«Добавь виджет обогревов»",
+                    "«Убери виджет часов»",
+                    "«Покажи виджет климата» / «Скрой виджет сценариев»"},
+            {"Сценарии",
+                    "«Запусти сценарий <название>»",
+                    "«Выключи сценарий <название>»"},
+            {"Звонки",
+                    "«Позвони <имя контакта>»",
+                    "«Набери <номер>»",
+                    "Если контактов несколько — уточните: «Первый» / «Второй»"}
     };
 
     private VoiceCommandsDialog() {
@@ -94,7 +105,7 @@ public final class VoiceCommandsDialog {
             addNote(c, list, c.getString(R.string.voice_available_commands_custom_note));
         } else {
             for (CustomVoiceCommands.Command command : custom) {
-                if (command.enabled) addCommand(c, list, "«" + command.phrase + "» — " + command.description());
+                if (command.enabled) addCommand(c, list, "«" + command.phrase + "» — " + command.description(c));
             }
         }
     }

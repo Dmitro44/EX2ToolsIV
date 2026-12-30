@@ -1,11 +1,11 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent">
 
     <ScrollView
-        android:layout_width="@dimen/content_width"
+        android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:layout_gravity="start"
         android:clipToPadding="false"
@@ -16,157 +16,255 @@
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="vertical"
+            android:orientation="horizontal"
             android:paddingBottom="48dp">
 
-            <TextView
-                style="@style/Text.EX2.GroupLabel"
-                android:layout_width="match_parent"
+            <LinearLayout
+                android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:text="@string/sounds_section_lock" />
+                android:layout_weight="1"
+                android:orientation="vertical">
 
-            <com.google.android.material.card.MaterialCardView
-                style="@style/Widget.EX2.Card"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="24dp">
-
-                <LinearLayout
+                <TextView
+                    style="@style/Text.EX2.GroupLabel"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:orientation="vertical"
-                    android:padding="@dimen/card_padding">
+                    android:text="@string/sounds_section_lock" />
 
-                    <com.ex2tools.iv.ui.FlymeSwitchRow
-                        android:id="@+id/soundActivate"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:text="@string/sounds_activate"
-                        android:textColor="@color/flyme_label_level1"
-                        android:textSize="22sp"
-                        app:rowDescription="@string/sounds_activate_note" />
+                <com.google.android.material.card.MaterialCardView
+                    style="@style/Widget.EX2.Card"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp">
 
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="14dp"
-                        android:gravity="center_vertical"
-                        android:orientation="horizontal">
+                        android:orientation="vertical"
+                        android:padding="@dimen/card_padding">
 
-                        <ImageView
-                            android:layout_width="28dp"
-                            android:layout_height="28dp"
-                            android:contentDescription="@string/sounds_section_lock"
-                            android:src="@drawable/ic_widget_volume"
-                            android:tint="@color/flyme_blue" />
+                        <com.ex2tools.iv.ui.FlymeSwitchRow
+                            android:id="@+id/soundActivate"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="@string/sounds_activate"
+                            android:textColor="@color/flyme_label_level1"
+                            android:textSize="22sp"
+                            app:rowDescription="@string/sounds_activate_note" />
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="14dp"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
+
+                            <ImageView
+                                android:layout_width="28dp"
+                                android:layout_height="28dp"
+                                android:contentDescription="@string/sounds_section_lock"
+                                android:src="@drawable/ic_widget_volume"
+                                android:tint="@color/flyme_blue" />
+
+                            <TextView
+                                android:id="@+id/soundStatus"
+                                style="@style/Text.EX2.Caption"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="10dp"
+                                android:layout_weight="1"
+                                android:text="@string/sounds_status_factory" />
+                        </LinearLayout>
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+
+                <TextView
+                    style="@style/Text.EX2.GroupLabel"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="24dp"
+                    android:text="@string/engine_sound_title" />
+
+                <com.google.android.material.card.MaterialCardView
+                    style="@style/Widget.EX2.Card"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:padding="@dimen/card_padding">
+
+                        <com.ex2tools.iv.ui.FlymeSwitchRow
+                            android:id="@+id/engineSoundSwitch"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="@string/engine_sound_switch"
+                            android:textColor="@color/flyme_label_level1"
+                            android:textSize="22sp"
+                            app:rowDescription="@string/engine_sound_note" />
 
                         <TextView
-                            android:id="@+id/soundStatus"
+                            android:id="@+id/engineSoundStatus"
                             style="@style/Text.EX2.Caption"
-                            android:layout_width="0dp"
+                            android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_marginStart="10dp"
-                            android:layout_weight="1"
-                            android:text="@string/sounds_status_factory" />
+                            android:layout_marginTop="8dp"
+                            android:text="@string/engine_sound_off" />
+
+                        <TextView
+                            android:id="@+id/engineSoundProfile"
+                            android:layout_width="match_parent"
+                            android:layout_height="64dp"
+                            android:layout_marginTop="12dp"
+                            android:background="@drawable/flyme_button_background"
+                            android:gravity="center_vertical"
+                            android:paddingStart="20dp"
+                            android:paddingEnd="20dp"
+                            android:textColor="@color/flyme_label_level1"
+                            android:textSize="19sp" />
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="14dp"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
+
+                            <TextView
+                                style="@style/Text.EX2.ListMeta"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:text="@string/engine_sound_volume_title" />
+
+                            <TextView
+                                android:id="@+id/engineSoundVolumeValue"
+                                style="@style/Text.EX2.Caption"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content" />
+                        </LinearLayout>
+
+                        <SeekBar
+                            android:id="@+id/engineSoundVolume"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:max="100"
+                            android:progress="50"
+                            android:progressTint="@color/flyme_blue"
+                            android:saveEnabled="false"
+                            android:thumbTint="@color/flyme_blue" />
                     </LinearLayout>
-                </LinearLayout>
-            </com.google.android.material.card.MaterialCardView>
+                </com.google.android.material.card.MaterialCardView>
 
-            <TextView
-                style="@style/Text.EX2.GroupLabel"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="32dp"
-                android:text="@string/sounds_my" />
+                <TextView
+                    style="@style/Text.EX2.GroupLabel"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="24dp"
+                    android:text="@string/sounds_my" />
 
-            <TextView
-                style="@style/Text.EX2.Caption"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
-                android:text="@string/sounds_my_note" />
+                <TextView
+                    style="@style/Text.EX2.Caption"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:text="@string/sounds_my_note" />
 
-            <LinearLayout
-                android:id="@+id/soundsBuiltInList"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
-                android:orientation="vertical" />
+                <LinearLayout
+                    android:id="@+id/soundsBuiltInList"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:orientation="vertical" />
+            </LinearLayout>
 
-            <TextView
-                style="@style/Text.EX2.GroupLabel"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="32dp"
-                android:text="@string/sounds_factory" />
-
-            <TextView
-                style="@style/Text.EX2.Caption"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
-                android:text="@string/sounds_factory_note" />
+            <Space
+                android:layout_width="24dp"
+                android:layout_height="match_parent" />
 
             <LinearLayout
-                android:id="@+id/soundsFactoryList"
-                android:layout_width="match_parent"
+                android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
-                android:orientation="vertical" />
+                android:layout_weight="1"
+                android:orientation="vertical">
 
-            <TextView
-                style="@style/Text.EX2.GroupLabel"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="32dp"
-                android:text="@string/sounds_custom" />
+                <TextView
+                    style="@style/Text.EX2.GroupLabel"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="@string/sounds_factory" />
 
-            <TextView
-                style="@style/Text.EX2.Caption"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
-                android:text="@string/sounds_custom_note" />
+                <TextView
+                    style="@style/Text.EX2.Caption"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:text="@string/sounds_factory_note" />
 
-            <LinearLayout
-                android:id="@+id/soundsCustomList"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
-                android:orientation="vertical" />
+                <LinearLayout
+                    android:id="@+id/soundsFactoryList"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:orientation="vertical" />
 
-            <TextView
-                android:id="@+id/soundsCustomEmpty"
-                style="@style/Text.EX2.Caption"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
-                android:text="@string/sounds_empty_custom" />
+                <TextView
+                    style="@style/Text.EX2.GroupLabel"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="24dp"
+                    android:text="@string/sounds_custom" />
 
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/soundsAdd"
-                style="@style/Widget.EX2.PrimaryButton"
-                android:layout_width="match_parent"
-                android:layout_height="72dp"
-                android:layout_marginTop="16dp"
-                android:text="@string/sounds_add_wav"
-                android:textSize="20sp" />
+                <TextView
+                    style="@style/Text.EX2.Caption"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:text="@string/sounds_custom_note" />
 
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/soundsRestore"
-                style="@style/Widget.EX2.SecondaryButton"
-                android:layout_width="match_parent"
-                android:layout_height="72dp"
-                android:layout_marginTop="12dp"
-                android:text="@string/sounds_restore_factory"
-                android:textSize="20sp" />
+                <LinearLayout
+                    android:id="@+id/soundsCustomList"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:orientation="vertical" />
 
-            <TextView
-                style="@style/Text.EX2.Caption"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="16dp"
-                android:text="@string/sounds_info" />
+                <TextView
+                    android:id="@+id/soundsCustomEmpty"
+                    style="@style/Text.EX2.Caption"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:text="@string/sounds_empty_custom" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/soundsAdd"
+                    style="@style/Widget.EX2.PrimaryButton"
+                    android:layout_width="match_parent"
+                    android:layout_height="72dp"
+                    android:layout_marginTop="16dp"
+                    android:text="@string/sounds_add_wav"
+                    android:textSize="20sp" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/soundsRestore"
+                    style="@style/Widget.EX2.SecondaryButton"
+                    android:layout_width="match_parent"
+                    android:layout_height="72dp"
+                    android:layout_marginTop="12dp"
+                    android:text="@string/sounds_restore_factory"
+                    android:textSize="20sp" />
+
+                <TextView
+                    style="@style/Text.EX2.Caption"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="16dp"
+                    android:text="@string/sounds_info" />
+            </LinearLayout>
         </LinearLayout>
     </ScrollView>
 </FrameLayout>

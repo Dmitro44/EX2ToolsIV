@@ -5,153 +5,307 @@
     android:layout_height="match_parent">
 
     <ScrollView
-        android:layout_width="@dimen/content_width"
+        android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:layout_gravity="start"
         android:clipToPadding="false"
         android:fillViewport="true"
-        android:padding="@dimen/screen_padding"
+        android:paddingStart="24dp"
+        android:paddingTop="12dp"
+        android:paddingEnd="24dp"
         android:scrollbars="none">
 
         <LinearLayout
+            android:id="@+id/statusColumns"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical"
             android:paddingBottom="48dp">
 
-            <TextView
-                style="@style/Text.EX2.GroupLabel"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="@string/status_section_icons" />
-
-            <com.ex2tools.iv.ui.FlymeSwitchRow
-                android:id="@+id/switchWifi"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="24dp"
-                android:text="@string/wifi_icon"
-                android:textColor="@color/flyme_label_level1"
-                android:textSize="22sp"
-                app:rowDescription="@string/status_wifi_note" />
-
-            <com.ex2tools.iv.ui.FlymeSwitchRow
-                android:id="@+id/switchWifiAuto"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
-                android:text="@string/status_wifi_auto"
-                android:textColor="@color/flyme_label_level1"
-                android:textSize="22sp"
-                android:visibility="gone"
-                app:rowDescription="@string/status_wifi_auto_note" />
-
-            <com.ex2tools.iv.ui.FlymeSwitchRow
-                android:id="@+id/switchBattery"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="24dp"
-                android:text="@string/battery_icon"
-                android:textColor="@color/flyme_label_level1"
-                android:textSize="22sp"
-                app:rowDescription="@string/status_battery_note" />
-
-            <com.ex2tools.iv.ui.FlymeSwitchRow
-                android:id="@+id/switchStatusTemp"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="24dp"
-                android:text="@string/status_temp_icon"
-                android:textColor="@color/flyme_label_level1"
-                android:textSize="22sp"
-                app:rowDescription="@string/status_temp_note" />
-
-            <com.ex2tools.iv.ui.FlymeSwitchRow
-                android:id="@+id/switchTotalKm"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="24dp"
-                android:text="@string/status_total_icon"
-                android:textColor="@color/flyme_label_level1"
-                android:textSize="22sp"
-                app:rowDescription="@string/status_total_note" />
-
-            <com.ex2tools.iv.ui.FlymeSwitchRow
-                android:id="@+id/switchTripKm"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="24dp"
-                android:text="@string/status_trip_icon"
-                android:textColor="@color/flyme_label_level1"
-                android:textSize="22sp"
-                app:rowDescription="@string/status_trip_note" />
-
-            <com.ex2tools.iv.ui.FlymeSwitchRow
-                android:id="@+id/switchBrightness"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="24dp"
-                android:text="@string/status_brightness_icon"
-                android:textColor="@color/flyme_label_level1"
-                android:textSize="22sp"
-                app:rowDescription="@string/status_brightness_note" />
-
-            <com.ex2tools.iv.ui.FlymeSwitchRow
-                android:id="@+id/switchOverlayToggle"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="24dp"
-                android:text="@string/status_overlay_toggle_setting"
-                android:textColor="@color/flyme_label_level1"
-                android:textSize="22sp"
-                app:rowDescription="@string/status_overlay_toggle_setting_note" />
-
-            <TextView
-                style="@style/Text.EX2.GroupLabel"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="48dp"
-                android:text="@string/status_section_brightness" />
-
             <LinearLayout
+                android:id="@+id/statusLeftColumn"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="24dp"
                 android:orientation="vertical">
 
                 <TextView
-                    android:id="@+id/brightnessLabel"
-                    style="@style/Text.EX2.Body"
+                    style="@style/Text.EX2.GroupLabel"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="@string/status_brightness_level" />
+                    android:text="@string/status_section_icons" />
 
-                <SeekBar
-                    android:id="@+id/brightnessSeek"
+                <LinearLayout
+                    android:id="@+id/statusOrderOpen"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="12dp"
-                    android:max="95"
-                    android:progress="45" />
+                    android:background="@drawable/flyme_button_background"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:orientation="vertical"
+                    android:padding="18dp">
+
+                    <TextView
+                        style="@style/Text.EX2.Body"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="@string/status_order_title" />
+
+                    <TextView
+                        style="@style/Text.EX2.Caption"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:text="@string/status_order_hint" />
+                </LinearLayout>
+
+                <com.ex2tools.iv.ui.StatusPreviewRow
+                    android:id="@+id/rowTemp"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp" />
+
+                <com.ex2tools.iv.ui.StatusPreviewRow
+                    android:id="@+id/rowDate"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp" />
+
+                <com.ex2tools.iv.ui.StatusPreviewRow
+                    android:id="@+id/rowWifi"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp" />
+
+                <com.ex2tools.iv.ui.FlymeSwitchRow
+                    android:id="@+id/switchWifiAuto"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="92dp"
+                    android:text="@string/status_wifi_auto"
+                    android:textColor="@color/flyme_label_level1"
+                    android:textSize="19sp"
+                    android:visibility="gone"
+                    app:rowDescription="@string/status_wifi_auto_note" />
+
+                <com.ex2tools.iv.ui.StatusPreviewRow
+                    android:id="@+id/rowBattery"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp" />
+
+                <com.ex2tools.iv.ui.FlymeSwitchRow
+                    android:id="@+id/switchBatteryTenths"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="92dp"
+                    android:text="@string/status_battery_tenths"
+                    android:textColor="@color/flyme_label_level1"
+                    android:textSize="19sp"
+                    app:rowDescription="@string/status_battery_tenths_note" />
+
+                <com.ex2tools.iv.ui.StatusPreviewRow
+                    android:id="@+id/rowAux12v"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp" />
+
+                <com.ex2tools.iv.ui.StatusPreviewRow
+                    android:id="@+id/rowTotal"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp" />
+
+                <com.ex2tools.iv.ui.StatusPreviewRow
+                    android:id="@+id/rowTrip"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp" />
+
+                <com.ex2tools.iv.ui.StatusPreviewRow
+                    android:id="@+id/rowCpu"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp" />
+
+                <com.ex2tools.iv.ui.StatusPreviewRow
+                    android:id="@+id/rowBrightness"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp" />
+
+                <LinearLayout
+                    android:id="@+id/brightnessPanel"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="92dp"
+                    android:layout_marginTop="6dp"
+                    android:layout_marginEnd="8dp"
+                    android:layout_marginBottom="4dp"
+                    android:orientation="vertical"
+                    android:visibility="gone">
+
+                    <TextView
+                        android:id="@+id/brightnessLabel"
+                        style="@style/Text.EX2.Body"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:textSize="19sp"
+                        android:text="@string/status_brightness_level" />
+
+                    <SeekBar
+                        android:id="@+id/brightnessSeek"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:max="95"
+                        android:progress="45" />
+                </LinearLayout>
+
+                <com.ex2tools.iv.ui.StatusPreviewRow
+                    android:id="@+id/rowOverlay"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp" />
+
+                <com.ex2tools.iv.ui.StatusPreviewRow
+                    android:id="@+id/rowSplit"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp" />
+
+                <com.ex2tools.iv.ui.StatusPreviewRow
+                    android:id="@+id/rowUsb"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp" />
+
+                <com.google.android.material.card.MaterialCardView
+                    style="@style/Widget.EX2.Card"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="24dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_margin="@dimen/card_padding"
+                        android:orientation="vertical">
+
+                        <TextView
+                            style="@style/Text.EX2.Section"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="@string/dock_section" />
+
+                        <com.ex2tools.iv.ui.FlymeSwitchRow
+                            android:id="@+id/switchDockEnabled"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="8dp"
+                            android:text="@string/dock_enabled_title"
+                            android:textColor="@color/flyme_label_level1"
+                            android:textSize="22sp"
+                            app:rowDescription="@string/dock_enabled_note" />
+
+                        <LinearLayout
+                            android:id="@+id/dockPanel"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="24dp"
+                            android:layout_marginTop="8dp"
+                            android:orientation="vertical"
+                            android:visibility="gone">
+
+                            <TextView
+                                android:id="@+id/dockSlotsLabel"
+                                style="@style/Text.EX2.Body"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="8dp"
+                                android:text="@string/dock_slots_label"
+                                android:textSize="19sp" />
+
+                            <SeekBar
+                                android:id="@+id/dockSlotsSeek"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:max="8"
+                                android:progress="8" />
+
+                            <TextView
+                                android:id="@+id/dockAlphaLabel"
+                                style="@style/Text.EX2.Body"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="12dp"
+                                android:text="@string/dock_alpha_label"
+                                android:textSize="19sp" />
+
+                            <SeekBar
+                                android:id="@+id/dockAlphaSeek"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:max="100"
+                                android:progress="100" />
+
+                            <TextView
+                                style="@style/Text.EX2.Caption"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="4dp"
+                                android:text="@string/dock_alpha_note" />
+                        </LinearLayout>
+
+                        <com.ex2tools.iv.ui.FlymeSwitchRow
+                            android:id="@+id/switchHvacDigital"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="12dp"
+                            android:text="@string/hvac_digital_title"
+                            android:textColor="@color/flyme_label_level1"
+                            android:textSize="22sp"
+                            app:rowDescription="@string/hvac_digital_note" />
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
             </LinearLayout>
 
-            <TextView
-                style="@style/Text.EX2.GroupLabel"
+            <LinearLayout
+                android:id="@+id/statusRightColumn"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="48dp"
-                android:text="@string/status_section_call" />
+                android:layout_marginTop="32dp"
+                android:orientation="vertical">
 
-            <com.ex2tools.iv.ui.FlymeSwitchRow
-                android:id="@+id/switchHideDuringCall"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="24dp"
-                android:text="@string/status_hide_during_call_title"
-                android:textColor="@color/flyme_label_level1"
-                android:textSize="22sp"
-                app:rowDescription="@string/status_hide_during_call_note" />
+                <com.google.android.material.card.MaterialCardView
+                    style="@style/Widget.EX2.Card"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="16dp">
 
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_margin="@dimen/card_padding"
+                        android:orientation="vertical">
+
+                        <TextView
+                            style="@style/Text.EX2.Section"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="@string/status_section_call" />
+
+                        <com.ex2tools.iv.ui.FlymeSwitchRow
+                            android:id="@+id/switchHideDuringCall"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="8dp"
+                            android:text="@string/status_hide_during_call_title"
+                            android:textColor="@color/flyme_label_level1"
+                            android:textSize="22sp"
+                            app:rowDescription="@string/status_hide_during_call_note" />
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+            </LinearLayout>
         </LinearLayout>
     </ScrollView>
 </FrameLayout>

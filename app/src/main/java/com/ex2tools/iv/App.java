@@ -20,6 +20,8 @@ public final class App extends Application {
     public static final String CH_VOICE = "ex2_voice";
     public static final String CH_CLIMATE = "ex2_climate";
     public static final String CH_SCENARIOS = "ex2_scenarios";
+    public static final String CH_SPLIT = "ex2_split";
+    public static final String CH_WEBUI = "ex2_webui";
     public static final String CH_CRASH = "ex2_crash";
 
     @Override
@@ -35,6 +37,11 @@ public final class App extends Application {
                             : androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM);
         } catch (Throwable t) {
             LogStore.add(this, "theme apply failed: " + t);
+        }
+        try {
+            com.ex2tools.iv.diag.SystemLogRecorder.sync(this);
+        } catch (Throwable t) {
+            LogStore.add(this, "diag recorder start failed: " + t);
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             NotificationManager nm = getSystemService(NotificationManager.class);
@@ -52,6 +59,8 @@ public final class App extends Application {
             nm.createNotificationChannel(channel(CH_VOICE, getString(R.string.voice_channel)));
             nm.createNotificationChannel(channel(CH_CLIMATE, getString(R.string.climate_channel)));
             nm.createNotificationChannel(channel(CH_SCENARIOS, getString(R.string.scenarios_channel)));
+            nm.createNotificationChannel(channel(CH_SPLIT, getString(R.string.split_channel)));
+            nm.createNotificationChannel(channel(CH_WEBUI, getString(R.string.web_ui_channel)));
             NotificationChannel crash = new NotificationChannel(CH_CRASH, "Ошибки EX2ToolsIV",
                     NotificationManager.IMPORTANCE_HIGH);
             crash.setShowBadge(true);

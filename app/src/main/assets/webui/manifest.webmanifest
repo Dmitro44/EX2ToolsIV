@@ -1,0 +1,20 @@
+{
+  "name": "EX2ToolsIV",
+  "short_name": "EX2ToolsIV",
+  "description": "Локальное управление Geely EX2 в сети автомобиля",
+  "lang": "ru",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#11161d",
+  "theme_color": "#1368fb",
+  "icons": [
+    {
+      "src": "/icon.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}

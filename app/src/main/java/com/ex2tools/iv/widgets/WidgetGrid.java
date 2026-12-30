@@ -1,24 +1,16 @@
 package com.ex2tools.iv.widgets;
 
 import android.appwidget.AppWidgetManager;
-import android.appwidget.AppWidgetProviderInfo;
 import android.content.Context;
-import android.content.res.Configuration;
 import android.os.Build;
-import android.os.Bundle;
 import android.util.Size;
-import android.util.SizeF;
 import android.util.SparseArray;
 import android.util.SparseIntArray;
 import android.util.TypedValue;
 import android.widget.RemoteViews;
 
-import androidx.core.os.BundleCompat;
-
 import com.ex2tools.iv.Prefs;
 import com.ex2tools.iv.R;
-
-import java.util.List;
 
 /** Dimensions of the glass tiles, before applying the shared widget scale. */
 final class WidgetGrid {
@@ -68,7 +60,8 @@ final class WidgetGrid {
             FOOTPRINTS.put(vertical, cells(1, 3));
         }
         for (int button : new int[]{R.layout.widget_lock, R.layout.widget_wipers, R.layout.widget_power_off,
-                R.layout.widget_windshield_heat, R.layout.widget_wheel_heat, R.layout.widget_recirc}) {
+                R.layout.widget_windshield_heat, R.layout.widget_wheel_heat, R.layout.widget_recirc,
+                R.layout.widget_seat_passenger_heat, R.layout.widget_parking_comfort}) {
             FOOTPRINTS.put(button, cells(1, 1));
         }
         for (int readout : new int[]{R.layout.widget_clock_classic_date,
@@ -78,6 +71,8 @@ final class WidgetGrid {
         }
         FOOTPRINTS.put(R.layout.widget_speed, cells(2, 2));
         FOOTPRINTS.put(R.layout.widget_player, cells(4, 2));
+        FOOTPRINTS.put(R.layout.widget_scenarios, cells(3, 2));
+        FOOTPRINTS.put(R.layout.widget_profiles, cells(3, 2));
         FOOTPRINTS.put(R.layout.widget_clock_large, cells(3, 2));
         FOOTPRINTS.put(R.layout.widget_clock_large_overlay, cells(3, 2));
         FOOTPRINTS.put(R.layout.widget_outside_temp, cells(1, 1));
@@ -87,6 +82,10 @@ final class WidgetGrid {
         STANDALONE_CAPTIONS.put(R.layout.widget_wipers, R.id.txt_wipers);
         STANDALONE_CAPTIONS.put(R.layout.widget_power_off, R.id.txt_power_off);
         STANDALONE_CAPTIONS.put(R.layout.widget_wheel_heat, R.id.txt_wheel_heat);
+        STANDALONE_CAPTIONS.put(R.layout.widget_seat_passenger_heat,
+                R.id.txt_seat_passenger_heat);
+        STANDALONE_CAPTIONS.put(R.layout.widget_parking_comfort,
+                R.id.txt_parking_comfort);
         STANDALONE_CAPTIONS.put(R.layout.widget_windshield_heat, R.id.txt_windshield_heat);
     }
 
@@ -176,11 +175,11 @@ final class WidgetGrid {
                     || layout == R.layout.widget_glass_temperature_vertical
                     || layout == R.layout.widget_fan_speed_vertical
                     || layout == R.layout.widget_temperature_vertical;
-            textSize(views, scale, vertical ? 44 : 28, R.id.tv_fan_value, R.id.tv_temp_value);
+            textSize(views, scale, vertical ? 40 : 28, R.id.tv_fan_value, R.id.tv_temp_value);
             textSize(views, scale, 14, R.id.tv_temp_unit);
             if (vertical) textSize(views, scale, 11, R.id.widget_title);
             else textSize(views, scale, 11, R.id.tv_fan_label, R.id.tv_temp_label);
-            roundSize(views, scale, iconScale, vertical ? 52 : 48, 26, R.id.btn_fan_minus, R.id.btn_fan_plus,
+            roundSize(views, scale, iconScale, vertical ? 44 : 48, 26, R.id.btn_fan_minus, R.id.btn_fan_plus,
                     R.id.btn_temp_minus, R.id.btn_temp_plus);
         } else if (layout == R.layout.widget_glass_drive_mode_vertical
                 || layout == R.layout.widget_glass_regen_vertical
@@ -230,9 +229,9 @@ final class WidgetGrid {
         } else if (layout == R.layout.widget_fan_speed_vertical
                 || layout == R.layout.widget_temperature_vertical) {
             textSize(views, scale, 11, R.id.widget_title);
-            textSize(views, scale, 44, R.id.tv_fan_value, R.id.tv_temp_value);
+            textSize(views, scale, 40, R.id.tv_fan_value, R.id.tv_temp_value);
             textSize(views, scale, 14, R.id.tv_temp_unit);
-            roundSize(views, scale, 1f, 48, 26, R.id.btn_fan_minus, R.id.btn_fan_plus,
+            roundSize(views, scale, 1f, 44, 26, R.id.btn_fan_minus, R.id.btn_fan_plus,
                     R.id.btn_temp_minus, R.id.btn_temp_plus);
         } else if (layout == R.layout.widget_drive_regen) {
             textSize(views, scale, 11, R.id.txt_drive_header, R.id.txt_regen_header,
@@ -292,10 +291,6 @@ final class WidgetGrid {
         }
     }
 
-    /**
-     * AppWidget hosts choose the outer grid allocation. Center a tile of the same proportions
-     * inside it, fitting it uniformly if the allocated space is smaller than requested.
-     */
     record Slot(float scale, int left, int top, int right, int bottom) {
         RemoteViews wrap(Context context, RemoteViews content) {
             if (left == 0 && top == 0 && right == 0 && bottom == 0) return content;
@@ -307,56 +302,21 @@ final class WidgetGrid {
         }
     }
 
+    /**
+     * AppWidget hosts choose the outer grid allocation. Every style fills the
+     * whole area the launcher allocates (match_parent + weights), like the
+     * standard style always did; no proportional tile or grid-frame padding is
+     * applied on resize.
+     */
     static Slot appWidgetSlot(Context context, AppWidgetManager manager, int id) {
-        AppWidgetProviderInfo provider = manager.getAppWidgetInfo(id);
-        return appWidgetSlot(context, manager, id, provider == null ? 0 : provider.initialLayout);
+        return new Slot(1f, 0, 0, 0, 0);
     }
 
     static Slot appWidgetSlot(Context context, AppWidgetManager manager, int id, int layout) {
-        AppWidgetProviderInfo provider = manager.getAppWidgetInfo(id);
-        int baseWidth = provider == null ? 0 : provider.minWidth;
-        int baseHeight = provider == null ? 0 : provider.minHeight;
-        if (Build.VERSION.SDK_INT >= 31 && provider != null
-                && provider.targetCellWidth > 0 && provider.targetCellHeight > 0) {
-            baseWidth = provider.targetCellWidth * UNIT_DP;
-            baseHeight = provider.targetCellHeight * UNIT_DP;
-        }
-        Size base = baseWidth > 0 && baseHeight > 0
-                ? new Size(baseWidth, baseHeight) : size(context, layout);
-        return appWidgetSlot(context, manager, id, base);
+        return new Slot(1f, 0, 0, 0, 0);
     }
 
     static Slot appWidgetSlot(Context context, AppWidgetManager manager, int id, Size base) {
-        boolean landscape = context.getResources().getConfiguration().orientation
-                == Configuration.ORIENTATION_LANDSCAPE;
-        Bundle options = manager.getAppWidgetOptions(id);
-        float width = options.getInt(landscape ? AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH
-                : AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH);
-        float height = options.getInt(landscape ? AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT
-                : AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT);
-        if ((width <= 0 || height <= 0) && Build.VERSION.SDK_INT >= 31) {
-            List<SizeF> sizes = BundleCompat.getParcelableArrayList(options,
-                    AppWidgetManager.OPTION_APPWIDGET_SIZES, SizeF.class);
-            if (sizes != null && !sizes.isEmpty()) {
-                SizeF size = sizes.get(0);
-                for (SizeF candidate : sizes) {
-                    if (landscape ? candidate.getWidth() > size.getWidth()
-                            : candidate.getWidth() < size.getWidth()) size = candidate;
-                }
-                width = size.getWidth();
-                height = size.getHeight();
-            }
-        }
-        if (width <= 0 || height <= 0) return new Slot(1f, 0, 0, 0, 0);
-
-        float fit = Math.min(width / (float) base.getWidth(),
-                height / (float) base.getHeight());
-        float scale = Math.max(0.5f, Math.min(2.5f, fit));
-        float density = context.getResources().getDisplayMetrics().density;
-        int horizontalInset = Math.max(0, Math.round((width - base.getWidth() * scale) * density));
-        int verticalInset = Math.max(0, Math.round((height - base.getHeight() * scale) * density));
-        int left = horizontalInset / 2;
-        int top = verticalInset / 2;
-        return new Slot(scale, left, top, horizontalInset - left, verticalInset - top);
+        return new Slot(1f, 0, 0, 0, 0);
     }
 }

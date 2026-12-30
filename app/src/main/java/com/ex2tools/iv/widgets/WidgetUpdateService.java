@@ -2,9 +2,11 @@ package com.ex2tools.iv.widgets;
 
 import android.app.Service;
 import android.appwidget.AppWidgetManager;
+import android.content.BroadcastReceiver;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.res.Configuration;
 import android.os.Handler;
 import android.os.IBinder;
@@ -54,10 +56,13 @@ public final class WidgetUpdateService extends Service {
             HeatingTestWidgetProvider.class,
             WindshieldHeatWidgetProvider.class,
             WheelHeatWidgetProvider.class,
+            SeatPassengerHeatWidgetProvider.class,
+            ParkingComfortWidgetProvider.class,
             RecircWidgetProvider.class,
             BatteryRangeWidgetProvider.class,
             RealRangeWidgetProvider.class,
             CpuWidgetProvider.class,
+            ProfilesWidgetProvider.class,
             WipersWidgetProvider.class,
             PowerOffWidgetProvider.class,
             LockWidgetProvider.class,
@@ -67,6 +72,7 @@ public final class WidgetUpdateService extends Service {
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
+    private final ExecutorService actionExecutor = Executors.newSingleThreadExecutor();
     private final AtomicBoolean busy = new AtomicBoolean(false);
     private final ConcurrentLinkedQueue<String> pendingActions = new ConcurrentLinkedQueue<>();
     private final VehicleState.Listener stateListener = this::requestUpdate;
@@ -74,7 +80,44 @@ public final class WidgetUpdateService extends Service {
     private long lastFanActionAt;
     private volatile boolean updatePending;
     private volatile int lastStartId;
+    private long carNotReadySince;
+    private long actionNotReadySince;
     private String lastClockDate;
+
+    private final Runnable actionRetry = () -> actionExecutor.execute(this::drainActions);
+
+    /**
+     * После пробуждения ГУ/смены времени сразу переотправляем RemoteViews
+     * часовых AppWidget (TextClock внутри лаунчера сам обновляется только по
+     * минутному тику и может показывать старое время) и будим overlay-часы.
+     */
+    private final Runnable wakeRefresh = () -> {
+        try {
+            ClockWidgetProvider.refreshAll(this);
+        } catch (Throwable ignored) {
+        }
+        try {
+            OverlayWidgetService.requestUpdate(this);
+        } catch (Throwable ignored) {
+        }
+        requestUpdate();
+    };
+
+    private final BroadcastReceiver wakeReceiver = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context context, Intent intent) {
+            String action = intent == null ? null : intent.getAction();
+            if (action == null) return;
+            if (Intent.ACTION_SCREEN_ON.equals(action)
+                    || Intent.ACTION_USER_PRESENT.equals(action)
+                    || Intent.ACTION_TIME_CHANGED.equals(action)
+                    || Intent.ACTION_TIMEZONE_CHANGED.equals(action)) {
+                handler.removeCallbacks(wakeRefresh);
+                handler.postDelayed(wakeRefresh, 150L);
+            }
+        }
+    };
+    private boolean wakeReceiverRegistered;
 
     private final Runnable tick = new Runnable() {
         @Override
@@ -129,7 +172,8 @@ public final class WidgetUpdateService extends Service {
     }
 
     public static void sync(Context c) {
-        if (hasAnyWidget(c) || WidgetsCommon.wheelHeatPending(c)) start(c);
+        if (hasAnyWidget(c) || WidgetsCommon.wheelHeatPending(c)
+                || OverlayWidgetService.hasEnabled(c)) start(c);
         else stop(c);
     }
 
@@ -170,6 +214,17 @@ public final class WidgetUpdateService extends Service {
         startForeground(NotificationHelper.ID_WIDGETS, NotificationHelper.widgets(this));
         WidgetsCommon.subscribeAll(this);
         VehicleState.get().addListener(stateListener);
+        try {
+            IntentFilter wakeFilter = new IntentFilter();
+            wakeFilter.addAction(Intent.ACTION_SCREEN_ON);
+            wakeFilter.addAction(Intent.ACTION_USER_PRESENT);
+            wakeFilter.addAction(Intent.ACTION_TIME_CHANGED);
+            wakeFilter.addAction(Intent.ACTION_TIMEZONE_CHANGED);
+            registerReceiver(wakeReceiver, wakeFilter);
+            wakeReceiverRegistered = true;
+        } catch (Throwable t) {
+            LogStore.add(this, "widget wake receiver failed: " + t);
+        }
         handler.post(tick);
         handler.post(speedTick);
     }
@@ -177,12 +232,47 @@ public final class WidgetUpdateService extends Service {
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         String action = intent == null ? null : intent.getAction();
+        lastStartId = startId;
         if (action != null && !WidgetsCommon.REFRESH_OPACITY.equals(action)) {
             pendingActions.add(action);
+            // Handle button presses on a dedicated worker so a slow widget refresh
+            // cannot queue a tap for several seconds.
+            actionExecutor.execute(this::drainActions);
+            return START_STICKY;
         }
-        lastStartId = startId;
         requestUpdate();
         return START_STICKY;
+    }
+
+    private void drainActions() {
+        while (true) {
+            String action = pendingActions.peek();
+            if (action == null) return;
+            boolean carReady = VehicleState.get().ensure(this);
+            if (!carReady) {
+                long now = android.os.SystemClock.elapsedRealtime();
+                if (actionNotReadySince == 0L) actionNotReadySince = now;
+                if (now - actionNotReadySince < 12_000L) {
+                    handler.removeCallbacks(actionRetry);
+                    handler.postDelayed(actionRetry, 500L);
+                    return;
+                }
+                String dropped = pendingActions.poll();
+                if (WidgetsCommon.WIPERS_TOGGLE.equals(dropped)) showWipersUnavailable();
+                actionNotReadySince = 0L;
+                continue;
+            }
+            actionNotReadySince = 0L;
+            action = pendingActions.poll();
+            if (action == null) return;
+            try {
+                handleAction(action);
+            } catch (Throwable t) {
+                LogStore.add(this, "widget action failed " + action + ": " + t);
+            }
+            OverlayWidgetService.requestUpdate(this);
+            requestUpdate();
+        }
     }
 
     @Override
@@ -212,25 +302,7 @@ public final class WidgetUpdateService extends Service {
     private void updateAll() {
         int startId = lastStartId;
         VehicleState state = VehicleState.get();
-        boolean carReady = state.ensure(this);
-        if (!pendingActions.isEmpty()) {
-            if (!carReady) {
-                if (pendingActions.removeIf(WidgetsCommon.WIPERS_TOGGLE::equals)) {
-                    showWipersUnavailable();
-                }
-                scheduleRetry();
-                return;
-            }
-            String action;
-            while ((action = pendingActions.poll()) != null) {
-                try {
-                    handleAction(action);
-                } catch (Throwable t) {
-                    LogStore.add(this, "widget action failed " + action + ": " + t);
-                }
-            }
-            OverlayWidgetService.requestUpdate(this);
-        }
+        state.ensure(this);
 
         // Обогрев руля: подтвердить или повторить отложенный запрос (нужен D).
         if (WidgetsCommon.wheelHeatPending(this)) {
@@ -241,7 +313,8 @@ public final class WidgetUpdateService extends Service {
         }
 
         if (!hasAnyWidget(this)) {
-            if (!WidgetsCommon.wheelHeatPending(this) && pendingActions.isEmpty() && startId != 0) {
+            if (!WidgetsCommon.wheelHeatPending(this) && pendingActions.isEmpty()
+                    && startId != 0 && !OverlayWidgetService.hasEnabled(this)) {
                 stopSelfResult(startId);
             }
             return;
@@ -264,6 +337,8 @@ public final class WidgetUpdateService extends Service {
         int[] outsideTempWideIds = ids(awm, OutsideTemperatureWideWidgetProvider.class);
         int[] recircIds = ids(awm, RecircWidgetProvider.class);
         int[] wheelIds = ids(awm, WheelHeatWidgetProvider.class);
+        int[] seatPassengerIds = ids(awm, SeatPassengerHeatWidgetProvider.class);
+        int[] parkingComfortIds = ids(awm, ParkingComfortWidgetProvider.class);
         int[] windshieldIds = ids(awm, WindshieldHeatWidgetProvider.class);
         int[] heatingIds = ids(awm, HeatingTestWidgetProvider.class);
         int[] batteryRangeIds = ids(awm, BatteryRangeWidgetProvider.class);
@@ -298,6 +373,8 @@ public final class WidgetUpdateService extends Service {
         Boolean windshield = needHeating || windshieldIds.length > 0
                 ? WidgetsCommon.readWindshieldHeat() : null;
         Boolean wheelHeat = needHeating || wheelIds.length > 0 ? WidgetsCommon.readWheelHeat() : null;
+        Integer passengerWidget = seatPassengerIds.length > 0
+                ? WidgetsCommon.readSeatHeat(4) : null;
         Integer seatDriver = null;
         Integer seatPassenger = null;
         if (needHeating) {
@@ -312,6 +389,12 @@ public final class WidgetUpdateService extends Service {
         boolean any = false;
         any |= update(awm, recircIds, c -> WidgetsRenderer.recirc(c, recirc));
         any |= update(awm, wheelIds, c -> WidgetsRenderer.wheelHeat(c, wheelHeat));
+        any |= update(awm, seatPassengerIds,
+                c -> WidgetsRenderer.seatPassenger(c, passengerWidget));
+        Boolean parkingComfort = parkingComfortIds.length > 0
+                ? WidgetsCommon.readParkingComfort() : null;
+        any |= update(awm, parkingComfortIds,
+                c -> WidgetsRenderer.parkingComfort(c, parkingComfort));
         any |= update(awm, windshieldIds, c -> WidgetsRenderer.windshieldHeat(c, windshield));
         any |= update(awm, driveRegenIds, c -> WidgetsRenderer.driveRegen(c, drive, regen));
         any |= update(awm, driveVerticalIds, c -> WidgetsRenderer.driveVertical(c, drive));
@@ -348,6 +431,10 @@ public final class WidgetUpdateService extends Service {
             CpuTelemetry.Reading cpu = CpuTelemetry.sample(this);
             any |= update(awm, cpuIds, c -> WidgetsRenderer.cpu(c, cpu));
         }
+        int[] profileIds = ids(awm, ProfilesWidgetProvider.class);
+        if (profileIds.length > 0) {
+            any |= update(awm, profileIds, WidgetsRenderer::profiles);
+        }
         if (volumeIds.length > 0) {
             any |= update(awm, volumeIds,
                     c -> WidgetsRenderer.volume(c, SystemControls.volumePercent(c)));
@@ -371,7 +458,7 @@ public final class WidgetUpdateService extends Service {
         }
 
         if (!any && !WidgetsCommon.wheelHeatPending(this) && pendingActions.isEmpty()
-                && startId != 0) {
+                && startId != 0 && !OverlayWidgetService.hasEnabled(this)) {
             stopSelfResult(startId);
         }
     }
@@ -495,6 +582,11 @@ public final class WidgetUpdateService extends Service {
     }
 
     private void handleAction(String action) {
+        if (action != null && action.startsWith(WidgetsCommon.PROFILE_APPLY_PREFIX)) {
+            String id = action.substring(WidgetsCommon.PROFILE_APPLY_PREFIX.length());
+            com.ex2tools.iv.profiles.ProfileStore.apply(this, id);
+            return;
+        }
         switch (action) {
             case WidgetsCommon.WIPERS_TOGGLE:
                 if (!com.ex2tools.iv.body.BodyController.get().toggleWiperServicePosition()) {
@@ -540,10 +632,12 @@ public final class WidgetUpdateService extends Service {
                 adjustClimate(true, WidgetsCommon.TEMP_PLUS.equals(action) ? 1 : -1);
                 break;
             case WidgetsCommon.CLIMATE_TARGET_PLUS:
-                WidgetsCommon.stepClimateTarget(this, 1f);
+                // Автоклимат включён — меняем цель салона; выключен — ручная
+                // регулировка штатной уставки климата.
+                WidgetsCommon.stepTemp(this, 1f);
                 break;
             case WidgetsCommon.CLIMATE_TARGET_MINUS:
-                WidgetsCommon.stepClimateTarget(this, -1f);
+                WidgetsCommon.stepTemp(this, -1f);
                 break;
             case WidgetsCommon.CLIMATE_TOGGLE:
                 WidgetsCommon.toggleClimate(this);
@@ -599,6 +693,9 @@ public final class WidgetUpdateService extends Service {
             case WidgetsCommon.SEAT_PASSENGER_CYCLE:
                 WidgetsCommon.cycleSeat(this, 4);
                 break;
+            case WidgetsCommon.PARKING_COMFORT_TOGGLE:
+                ParkingComfortService.start(this);
+                break;
             case WidgetsCommon.SEAT_DRIVER_TOGGLE_MAX:
                 WidgetsCommon.toggleSeatMax(this, 1);
                 break;
@@ -626,10 +723,19 @@ public final class WidgetUpdateService extends Service {
 
     @Override
     public void onDestroy() {
+        if (wakeReceiverRegistered) {
+            try {
+                unregisterReceiver(wakeReceiver);
+            } catch (Throwable ignored) {
+            }
+            wakeReceiverRegistered = false;
+        }
         VehicleState.get().removeListener(stateListener);
         handler.removeCallbacks(speedTick);
+        handler.removeCallbacks(wakeRefresh);
         handler.removeCallbacksAndMessages(null);
         executor.shutdownNow();
+        actionExecutor.shutdownNow();
         stopForeground(true);
         super.onDestroy();
     }

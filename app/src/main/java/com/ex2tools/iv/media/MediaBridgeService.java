@@ -10,6 +10,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
+import android.media.AudioManager;
 import android.media.MediaMetadata;
 import android.media.session.MediaController;
 import android.media.session.MediaSessionManager;
@@ -79,6 +80,9 @@ public final class MediaBridgeService extends Service {
     private long lastPushAt;
     private long lastProgressAt;
     private long controllerAt;
+    private long lastCenterConnectAt;
+    private long lastGoodPushAt;
+    private long transitionUntil;
     private boolean sessionsDenied;
 
     private final Runnable poll = new Runnable() {
@@ -87,6 +91,11 @@ public final class MediaBridgeService extends Service {
             if (!Prefs.mediaBridge(MediaBridgeService.this)) {
                 stopSelf();
                 return;
+            }
+            if (center != null && !center.isReady() && !released
+                    && SystemClock.elapsedRealtime() - lastCenterConnectAt > 5000L) {
+                lastCenterConnectAt = SystemClock.elapsedRealtime();
+                center.connect(MediaBridgeService.this::onCenterReady);
             }
             worker.post(MediaBridgeService.this::refresh);
             main.postDelayed(this, POLL_MS);
@@ -110,8 +119,12 @@ public final class MediaBridgeService extends Service {
         @Override
         public void onNext() {
             worker.post(() -> {
-                MediaController c = controller;
-                if (c == null) return;
+                transitionUntil = SystemClock.elapsedRealtime() + 2500L;
+                MediaController c = ensureController();
+                if (c == null) {
+                    sendKey(KeyEvent.KEYCODE_MEDIA_NEXT);
+                    return;
+                }
                 try {
                     c.getTransportControls().skipToNext();
                 } catch (Throwable t) {
@@ -123,8 +136,12 @@ public final class MediaBridgeService extends Service {
         @Override
         public void onPrevious() {
             worker.post(() -> {
-                MediaController c = controller;
-                if (c == null) return;
+                transitionUntil = SystemClock.elapsedRealtime() + 2500L;
+                MediaController c = ensureController();
+                if (c == null) {
+                    sendKey(KeyEvent.KEYCODE_MEDIA_PREVIOUS);
+                    return;
+                }
                 try {
                     c.getTransportControls().skipToPrevious();
                 } catch (Throwable t) {
@@ -291,11 +308,16 @@ public final class MediaBridgeService extends Service {
     }
 
     private void refresh() {
-        if (center == null || !center.isReady()) return;
+        if (center == null || !center.isReady()) {
+            registered = false;
+            return;
+        }
         if (suspended) {
             if (!projectionPlaying()) {
                 registerMusic();
             }
+        } else if (!registered) {
+            registerMusic();
         }
         if (!registered || suspended) return;
 
@@ -315,12 +337,17 @@ public final class MediaBridgeService extends Service {
 
         List<MediaController> active = activeSessions();
         MediaController chosen = choose(active);
+        long now = SystemClock.elapsedRealtime();
         if (chosen == null) {
+            // Track changes can briefly remove AIMP's session. Hold the previous
+            // track instead of pushing an "unknown track" placeholder into MediaCenter.
+            if (lastFingerprint.isEmpty() || "idle".equals(lastFingerprint)) return;
+            if (lastGoodPushAt > 0L && now - lastGoodPushAt < 6000L) return;
             pushIdle();
             return;
         }
         controller = chosen;
-        controllerAt = SystemClock.elapsedRealtime();
+        controllerAt = now;
         PlaybackState state = chosen.getPlaybackState();
         MediaMetadata meta = chosen.getMetadata();
         int status = isPlaying(state) ? 1 : 0;
@@ -333,6 +360,20 @@ public final class MediaBridgeService extends Service {
             artist = text(meta, MediaMetadata.METADATA_KEY_ALBUM_ARTIST);
         }
         String album = meta == null ? "" : text(meta, MediaMetadata.METADATA_KEY_ALBUM);
+        boolean transitioning = now < transitionUntil;
+        if (transitioning && (status != 1 || title.isEmpty())) {
+            // Still between tracks: keep the previous valid metadata bound.
+            return;
+        }
+        if (transitioning && !title.isEmpty()) transitionUntil = 0L;
+        if (status == 1 && title.isEmpty()) {
+            // Do not publish a nameless track while the player is still resolving it.
+            return;
+        }
+        if (title.isEmpty() && artist.isEmpty() && status == 0
+                && lastGoodPushAt > 0L && now - lastGoodPushAt < 4000L) {
+            return;
+        }
         String artKey = pkg + "|" + title + "|" + artist + "|" + album;
         Uri artwork = MediaArtwork.save(this, meta, artKey);
 
@@ -346,11 +387,11 @@ public final class MediaBridgeService extends Service {
         current.setAppName(appLabel(pkg));
         current.setAppIcon(appIcon(pkg));
         current.setUuid(UUID.nameUUIDFromBytes(artKey.getBytes()).toString());
+        current.setLaunchIntent(launchIntentFor(chosen));
         info = current;
 
         String fingerprint = pkg + "|" + title + "|" + artist + "|" + status
                 + "|" + String.valueOf(artwork);
-        long now = SystemClock.elapsedRealtime();
         boolean same = fingerprint.equals(lastFingerprint);
         if (same && status == 1 && now - lastProgressAt >= PROGRESS_MS) {
             lastProgressAt = now;
@@ -369,6 +410,7 @@ public final class MediaBridgeService extends Service {
             lastFingerprint = fingerprint;
             lastPushAt = now;
             lastProgressAt = now;
+            if (status == 1 && !title.isEmpty()) lastGoodPushAt = now;
             String focus = center.queryCurrentFocusClient();
             if (status == 1 && !getPackageName().equals(focus) && !protectedFocus(focus)) {
                 center.requestPlay();
@@ -483,12 +525,63 @@ public final class MediaBridgeService extends Service {
         return position;
     }
 
-    private void transport(int state) {
+    private MediaController ensureController() {
         MediaController c = controller;
+        if (c != null) {
+            try {
+                if (c.getPlaybackState() != null) return c;
+            } catch (Throwable ignored) {
+            }
+        }
+        List<MediaController> active = activeSessions();
+        MediaController chosen = choose(active);
+        if (chosen == null) {
+            for (MediaController candidate : active) {
+                if (candidate == null) continue;
+                String pkg;
+                try {
+                    pkg = candidate.getPackageName();
+                } catch (Throwable t) {
+                    continue;
+                }
+                if (pkg != null && !pkg.equals(getPackageName()) && !IGNORED.contains(pkg)) {
+                    chosen = candidate;
+                    break;
+                }
+            }
+        }
+        if (chosen != null) {
+            controller = chosen;
+            controllerAt = SystemClock.elapsedRealtime();
+        }
+        return chosen;
+    }
+
+    private PendingIntent launchIntentFor(MediaController c) {
+        if (c == null) return null;
+        try {
+            PendingIntent session = c.getSessionActivity();
+            if (session != null) return session;
+        } catch (Throwable ignored) {
+        }
+        try {
+            String pkg = c.getPackageName();
+            if (pkg == null || pkg.isEmpty()) return null;
+            Intent launch = getPackageManager().getLaunchIntentForPackage(pkg);
+            if (launch == null) return null;
+            return PendingIntent.getActivity(this, pkg.hashCode() & 0xFFFF, launch,
+                    PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    private void transport(int state) {
+        MediaController c = ensureController();
         if (c == null) {
-            refresh();
-            c = controller;
-            if (c == null) return;
+            sendKey(state == PlaybackState.STATE_PLAYING
+                    ? KeyEvent.KEYCODE_MEDIA_PLAY : KeyEvent.KEYCODE_MEDIA_PAUSE);
+            return;
         }
         String pkg = c.getPackageName();
         if (PROJECTION.contains(pkg)) {
@@ -509,7 +602,7 @@ public final class MediaBridgeService extends Service {
     }
 
     private void seek(long delta) {
-        MediaController c = controller;
+        MediaController c = ensureController();
         if (c == null) return;
         long target = Math.max(0L, currentPosition() + delta);
         try {
@@ -520,12 +613,24 @@ public final class MediaBridgeService extends Service {
 
     private void sendKey(int keyCode) {
         MediaController c = controller;
-        if (c == null) return;
-        long now = SystemClock.uptimeMillis();
+        if (c != null) {
+            long now = SystemClock.uptimeMillis();
+            try {
+                c.dispatchMediaButtonEvent(new KeyEvent(now, now,
+                        KeyEvent.ACTION_DOWN, keyCode, 0));
+                c.dispatchMediaButtonEvent(new KeyEvent(now, now + 1,
+                        KeyEvent.ACTION_UP, keyCode, 0));
+                return;
+            } catch (Throwable ignored) {
+            }
+        }
         try {
-            c.dispatchMediaButtonEvent(new KeyEvent(now, now,
+            AudioManager am = (AudioManager) getSystemService(AUDIO_SERVICE);
+            if (am == null) return;
+            long now = SystemClock.uptimeMillis();
+            am.dispatchMediaKeyEvent(new KeyEvent(now, now,
                     KeyEvent.ACTION_DOWN, keyCode, 0));
-            c.dispatchMediaButtonEvent(new KeyEvent(now, now + 1,
+            am.dispatchMediaKeyEvent(new KeyEvent(now, now + 1,
                     KeyEvent.ACTION_UP, keyCode, 0));
         } catch (Throwable ignored) {
         }

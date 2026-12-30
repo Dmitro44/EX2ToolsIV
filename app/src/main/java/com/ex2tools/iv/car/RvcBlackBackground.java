@@ -1,27 +1,37 @@
 package com.ex2tools.iv.car;
 
 import android.content.Context;
+import android.os.Build;
 
 import com.ex2tools.iv.LogStore;
 import com.ex2tools.iv.Prefs;
-import com.ex2tools.iv.ReadOnly;
 
-import java.io.BufferedReader;
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileOutputStream;
+import java.io.IOException;
 import java.io.InputStream;
-import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.concurrent.TimeUnit;
+import java.util.Locale;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * Temporarily replaces the reverse-camera background and obstacle graphics
- * with the same black/yellow assets used by Sapo. The changes are made with
- * bind mounts; /system is not modified and the effect disappears on reboot.
+ * Black/yellow reverse-camera theme, adapted from the StarApps Star UI
+ * approach:
+ *
+ * <p>The whole stock {@code evsapp/rvc} directory is copied into the app's
+ * device-protected storage (one copy per firmware fingerprint), the known
+ * background/obstacle PNGs in that copy are replaced, and the copy directory
+ * is bind-mounted over the stock directory. A single directory mount means
+ * new/renamed files in another firmware keep working; the mount is removed
+ * on toggle-off, reboot, update or self-uninstall. /system is never modified.
  */
 public final class RvcBlackBackground {
 
@@ -29,9 +39,12 @@ public final class RvcBlackBackground {
             "/system/etc/automotive/evsapp/rvc/rvc_left_bg.png";
     public static final String TARGET_DIR =
             "/system/etc/automotive/evsapp/rvc";
-    private static final String[] TARGET_DIRS = {
+
+    private static final String[] CANDIDATE_DIRS = {
             "/system/etc/automotive/evsapp/rvc",
-            "/vendor/etc/automotive/evsapp/rvc"
+            "/vendor/etc/automotive/evsapp/rvc",
+            "/product/etc/automotive/evsapp/rvc",
+            "/odm/etc/automotive/evsapp/rvc"
     };
     private static final String[] BG_NAMES = {
             "rvc_left_bg.png",
@@ -39,15 +52,6 @@ public final class RvcBlackBackground {
             "rvc_bg.png",
             "rvc_background.png"
     };
-    private static final String TMP_BG = "/data/local/tmp/rvc_black_bg.png";
-    private static final String TMP_DIR = "/data/local/tmp/rvc_overlay";
-    private static final String SERVICE = "evsapp";
-    private static final int[] LOCAL_ADB_PORTS = {5555, 65010};
-    private static volatile Boolean localAdbUsable;
-    private static volatile Boolean suUsable;
-    private static volatile String lastMessage = "";
-    private static final AtomicBoolean RETRYING = new AtomicBoolean(false);
-
     private static final String[] YELLOW = {
             "avm_obstacle_distance_cm.png",
             "avm_obstacle_distance_num0.png",
@@ -61,30 +65,52 @@ public final class RvcBlackBackground {
             "avm_obstacle_distance_num8.png",
             "avm_obstacle_distance_num9.png"
     };
+    private static final String SERVICE = "evsapp";
+    private static final String STAGE_ROOT = "rvc-overlay";
+    private static final String COMPLETE = ".complete";
+
+    private static volatile String lastMessage = "";
+    private static final AtomicBoolean RETRYING = new AtomicBoolean(false);
 
     private RvcBlackBackground() {
     }
 
     public static synchronized boolean apply(Context c) {
-        List<String> targets = findTargets(c);
-        if (targets.isEmpty()) {
-            lastMessage = "TARGET_MISSING";
-            LogStore.add(c, "rvc black target missing in " + String.join(", ", TARGET_DIRS));
+        try {
+            List<String> dirs = discoverDirs(c);
+            if (dirs.isEmpty()) {
+                lastMessage = "TARGET_MISSING";
+                LogStore.add(c, "rvc black target missing (no evsapp/rvc directory)");
+                return false;
+            }
+            List<String[]> prepared = new ArrayList<>();
+            for (String stock : dirs) {
+                File stage = prepareStage(c, stock);
+                if (stage != null) prepared.add(new String[]{stock, stage.getAbsolutePath()});
+            }
+            if (prepared.isEmpty()) {
+                if (lastMessage == null || lastMessage.isEmpty()) {
+                    lastMessage = "STAGE_FAIL";
+                }
+                return false;
+            }
+            String out = PrivilegedShell.runBest(buildApplyScript(prepared),
+                    "RVC_BIND_OK", 90000);
+            lastMessage = shortOutput(out);
+            boolean ok = out.contains("RVC_BIND_OK");
+            LogStore.add(c, "rvc black apply " + prepared.size() + " dir(s): "
+                    + lastMessage);
+            return ok;
+        } catch (Throwable t) {
+            lastMessage = String.valueOf(t);
+            LogStore.add(c, "rvc black apply error: " + t);
             return false;
         }
-        if (!copyAssets(c)) {
-            lastMessage = "SRC_FAIL";
-            return false;
-        }
-        String out = runBest(buildApplyScript(targets), "BIND_OK");
-        lastMessage = shortOutput(out);
-        LogStore.add(c, "rvc black apply " + targets + ": " + lastMessage);
-        return out.contains("BIND_OK");
     }
 
     /**
-     * Boot-safe entry point: a running bind mount survives an app update, so
-     * re-use it instead of restarting the camera service a second time.
+     * Boot-safe entry point: a running directory mount survives an app update,
+     * so reuse it instead of restarting the camera service a second time.
      */
     public static synchronized boolean applyIfNeeded(Context c) {
         if (isApplied(c)) {
@@ -127,23 +153,25 @@ public final class RvcBlackBackground {
     }
 
     public static synchronized boolean remove(Context c) {
-        String out = runBest(buildRemoveScript(), "LIVRE");
-        lastMessage = shortOutput(out);
-        LogStore.add(c, "rvc black remove: " + lastMessage);
-        return out.contains("LIVRE");
+        try {
+            String out = PrivilegedShell.runBest(buildRemoveScript(c),
+                    "RVC_FREE", 90000);
+            lastMessage = shortOutput(out);
+            boolean ok = out.contains("RVC_FREE");
+            LogStore.add(c, "rvc black remove " + (ok ? "ok: " : "failed: ") + lastMessage);
+            return ok;
+        } catch (Throwable t) {
+            lastMessage = String.valueOf(t);
+            LogStore.add(c, "rvc black remove error: " + t);
+            return false;
+        }
     }
 
+    /** True only for a directory-level mount made from protected app storage. */
     public static boolean isApplied(Context c) {
-        StringBuilder sh = new StringBuilder();
-        for (String dir : TARGET_DIRS) {
-            for (String name : BG_NAMES) {
-                String target = dir + "/" + name;
-                sh.append("grep -F \" ").append(target)
-                        .append(" \" /proc/mounts >/dev/null 2>&1 && { echo Y; exit 0; }\n");
-            }
-        }
-        sh.append("echo N\n");
-        String out = runBest(sh.toString(), "Y");
+        String script = "grep -E '^/data/[^ ]+ /(system|vendor|product|odm)/etc/automotive/evsapp/rvc ' "
+                + "/proc/mounts >/dev/null 2>&1 && echo Y || echo N\n";
+        String out = PrivilegedShell.runBest(script, "Y", 30_000);
         return out.trim().endsWith("Y");
     }
 
@@ -151,236 +179,287 @@ public final class RvcBlackBackground {
         return lastMessage == null ? "" : lastMessage;
     }
 
-    private static List<String> findTargets(Context c) {
-        StringBuilder sh = new StringBuilder();
-        for (String dir : TARGET_DIRS) {
-            for (String name : BG_NAMES) {
-                String p = dir + "/" + name;
-                sh.append("if [ -f ").append(q(p)).append(" ]; then echo ")
-                        .append(q(p)).append("; fi\n");
+    // ---------------------------------------------------------------- discovery
+
+    private static List<String> discoverDirs(Context c) {
+        Set<String> out = new LinkedHashSet<>();
+        for (String dir : CANDIDATE_DIRS) {
+            File f = new File(dir);
+            if (f.isDirectory()) out.add(dir);
+        }
+        if (out.isEmpty()) {
+            // Some builds put the RVC resources under a different automotive
+            // subtree; ask the privileged shell to locate directories named rvc.
+            String script = "for root in /system/etc/automotive /vendor/etc/automotive "
+                    + "/product/etc/automotive /odm/etc/automotive; do "
+                    + "[ -d \"$root\" ] || continue; "
+                    + "find \"$root\" -maxdepth 4 -type d -name rvc 2>/dev/null; done; "
+                    + "echo RVC_DIRS_DONE\n";
+            String outText = PrivilegedShell.runBest(script, "RVC_DIRS_DONE", 30_000);
+            for (String line : outText.split("\\r?\\n")) {
+                String p = line.trim();
+                if (p.startsWith("/") && p.endsWith("/rvc")) out.add(p);
             }
         }
-        String out = runBest(sh.toString(), "/rvc");
-        String[] lines = out.split("\\r?\\n");
-        List<String> targets = new ArrayList<>();
-        for (String line : lines) {
-            String value = line.trim();
-            if (value.isEmpty() || !value.endsWith(".png") || value.startsWith("SCRIPT_")) {
-                continue;
-            }
-            if (!targets.contains(value)) targets.add(value);
-        }
-        return targets;
+        return new ArrayList<>(out);
     }
 
-    private static boolean copyAssets(Context c) {
-        File cache = c.getCacheDir();
-        if (!copyAsset(c, "rvc_black_bg.png", new File(cache, "rvcstage_black.png"))) {
-            return false;
-        }
-        for (String name : YELLOW) {
-            // Like Sapo, a missing auxiliary yellow asset must not abort the
-            // black background replacement.
-            copyAsset(c, "rvc_yellow/" + name,
-                    new File(cache, "rvcstage_" + name));
-        }
+    // ------------------------------------------------------------------ staging
 
-        StringBuilder sh = new StringBuilder();
-        sh.append("mkdir -p ").append(q(TMP_DIR)).append(" 2>/dev/null || true\n");
-        sh.append("cp -f ").append(q(new File(cache, "rvcstage_black.png").getAbsolutePath()))
-                .append(" ").append(q(TMP_BG)).append(" 2>&1 || true\n");
-        for (String name : YELLOW) {
-            sh.append("cp -f ")
-                    .append(q(new File(cache, "rvcstage_" + name).getAbsolutePath()))
-                    .append(" ").append(q(TMP_DIR + "/" + name)).append(" 2>&1 || true\n");
-        }
-        sh.append("chown root:root ").append(q(TMP_BG)).append(" 2>/dev/null || true\n");
-        sh.append("chmod 644 ").append(q(TMP_BG)).append(" 2>/dev/null || true\n");
-        sh.append("restorecon -v ").append(q(TMP_BG)).append(" 2>/dev/null || true\n");
-        sh.append("chcon u:object_r:system_file:s0 ").append(q(TMP_BG))
-                .append(" 2>/dev/null || true\n");
-        for (String name : YELLOW) {
-            String p = TMP_DIR + "/" + name;
-            sh.append("chown root:root ").append(q(p)).append(" 2>/dev/null || true\n");
-            sh.append("chmod 644 ").append(q(p)).append(" 2>/dev/null || true\n");
-            sh.append("restorecon -v ").append(q(p)).append(" 2>/dev/null || true\n");
-            sh.append("chcon u:object_r:system_file:s0 ").append(q(p))
-                    .append(" 2>/dev/null || true\n");
-        }
-        sh.append("sync 2>/dev/null || true\n");
-        sh.append("[ -f ").append(q(TMP_BG)).append(" ] && echo SRC_DONE || echo SRC_FAIL\n");
-        String out = runBest(sh.toString(), "SRC_DONE");
-        LogStore.add(c, "rvc black assets: " + shortOutput(out));
-        return out.contains("SRC_DONE");
-    }
-
-    private static boolean copyAsset(Context c, String asset, File target) {
-        try (InputStream in = c.getAssets().open(asset);
-             OutputStream out = new FileOutputStream(target)) {
-            byte[] buffer = new byte[8192];
-            int read;
-            while ((read = in.read(buffer)) > 0) {
-                out.write(buffer, 0, read);
+    private static File prepareStage(Context c, String stockDir) {
+        try {
+            File stock = new File(stockDir);
+            File[] files = stock.listFiles();
+            if (files == null || files.length == 0) {
+                lastMessage = "TARGET_EMPTY:" + stockDir;
+                return null;
             }
-            return true;
+            Context de = c.createDeviceProtectedStorageContext();
+            File root = new File(de.getFilesDir(), STAGE_ROOT);
+            String tag = fwTag(c, stockDir);
+            File stage = new File(root, tag);
+            if (new File(stage, COMPLETE).isFile() && stage.isDirectory()) {
+                return stage;
+            }
+            deleteTree(stage);
+            if (!stage.mkdirs() && !stage.isDirectory()) {
+                lastMessage = "STAGE_MKDIR_FAIL";
+                return null;
+            }
+            int copied = 0;
+            for (File f : files) {
+                if (f.isFile()) {
+                    copyFile(f, new File(stage, f.getName()));
+                    copied++;
+                }
+            }
+            if (copied == 0) {
+                lastMessage = "TARGET_EMPTY:" + stockDir;
+                deleteTree(stage);
+                return null;
+            }
+
+            byte[] blackData;
+            try (InputStream black = c.getAssets().open("rvc_black_bg.png")) {
+                blackData = readAll(black);
+            } catch (Throwable t) {
+                lastMessage = "SRC_FAIL";
+                deleteTree(stage);
+                return null;
+            }
+            int replacedBg = 0;
+            for (File f : files) {
+                if (!f.isFile() || !isBackgroundName(f.getName())) continue;
+                writeBytes(new File(stage, f.getName()), blackData);
+                replacedBg++;
+            }
+            if (replacedBg == 0) {
+                lastMessage = "NO_BG_FILE:" + stockDir;
+                deleteTree(stage);
+                return null;
+            }
+
+            int replacedYellow = 0;
+            for (String name : filesInStock(stock)) {
+                if (!isYellowName(name)) continue;
+                InputStream in = null;
+                try {
+                    in = c.getAssets().open("rvc_yellow/" + name);
+                    writeStream(in, new File(stage, name));
+                    replacedYellow++;
+                } catch (Throwable ignored) {
+                } finally {
+                    if (in != null) try { in.close(); } catch (Throwable ignored) { }
+                }
+            }
+            makeReadable(stage);
+            if (!new File(stage, COMPLETE).createNewFile()) {
+                if (!new File(stage, COMPLETE).isFile()) {
+                    lastMessage = "STAGE_MARKER_FAIL";
+                    deleteTree(stage);
+                    return null;
+                }
+            }
+            LogStore.add(c, "rvc black stage " + stockDir + " -> " + stage
+                    + " files=" + copied + " bg=" + replacedBg
+                    + " yellow=" + replacedYellow);
+            return stage;
         } catch (Throwable t) {
-            LogStore.add(c, "rvc asset copy failed " + asset + ": " + t);
-            return false;
+            lastMessage = "SRC_FAIL:" + t;
+            LogStore.add(c, "rvc black stage error: " + t);
+            return null;
         }
     }
 
-    private static String buildApplyScript(List<String> targets) {
+    private static List<String> filesInStock(File stock) {
+        List<String> out = new ArrayList<>();
+        String[] names = stock.list();
+        if (names != null) Arrays.sort(names);
+        if (names != null) out.addAll(Arrays.asList(names));
+        return out;
+    }
+
+    private static boolean isBackgroundName(String name) {
+        if (name == null) return false;
+        String lower = name.toLowerCase(Locale.ROOT);
+        if (!lower.endsWith(".png")) return false;
+        for (String n : BG_NAMES) if (n.equalsIgnoreCase(name)) return true;
+        return lower.contains("_bg");
+    }
+
+    private static boolean isYellowName(String name) {
+        if (name == null) return false;
+        for (String n : YELLOW) if (n.equals(name)) return true;
+        return name.matches("avm_obstacle_distance_(num\\d|cm)\\.png");
+    }
+
+    private static void copyFile(File from, File to) throws IOException {
+        try (InputStream in = new FileInputStream(from);
+             OutputStream out = new FileOutputStream(to)) {
+            byte[] buf = new byte[64 * 1024];
+            int n;
+            while ((n = in.read(buf)) >= 0) {
+                if (n > 0) out.write(buf, 0, n);
+            }
+        }
+    }
+
+    private static byte[] readAll(InputStream in) throws IOException {
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        byte[] buf = new byte[16 * 1024];
+        int n;
+        while ((n = in.read(buf)) >= 0) {
+            if (n > 0) out.write(buf, 0, n);
+        }
+        return out.toByteArray();
+    }
+
+    private static void writeBytes(File to, byte[] data) throws IOException {
+        try (OutputStream out = new FileOutputStream(to)) {
+            out.write(data);
+        }
+    }
+
+    private static void writeStream(InputStream in, File to) throws IOException {
+        try (OutputStream out = new FileOutputStream(to)) {
+            byte[] buf = new byte[64 * 1024];
+            int n;
+            while ((n = in.read(buf)) >= 0) {
+                if (n > 0) out.write(buf, 0, n);
+            }
+        }
+    }
+
+    private static void makeReadable(File dir) {
+        File[] list = dir.listFiles();
+        if (list != null) {
+            for (File f : list) {
+                f.setReadable(true, false);
+                if (f.isDirectory()) makeReadable(f);
+                else f.setExecutable(false, false);
+            }
+        }
+        dir.setReadable(true, false);
+        dir.setExecutable(true, false);
+    }
+
+    private static String fwTag(Context c, String stockDir) {
+        String raw = Build.FINGERPRINT + "|" + Build.DISPLAY + "|"
+                + Build.VERSION.INCREMENTAL + "|" + stockDir;
+        try {
+            MessageDigest md = MessageDigest.getInstance("SHA-256");
+            byte[] digest = md.digest(raw.getBytes(StandardCharsets.UTF_8));
+            StringBuilder sb = new StringBuilder("rvc-");
+            for (int i = 0; i < 6; i++) sb.append(String.format(Locale.ROOT, "%02x", digest[i]));
+            return sb.toString();
+        } catch (Throwable t) {
+            return "rvc-" + Integer.toHexString(raw.hashCode());
+        }
+    }
+
+    private static void deleteTree(File file) {
+        if (file == null || !file.exists()) return;
+        if (file.isDirectory()) {
+            File[] list = file.listFiles();
+            if (list != null) for (File f : list) deleteTree(f);
+        }
+        //noinspection ResultOfMethodCallIgnored
+        file.delete();
+    }
+
+    // ------------------------------------------------------------------- shell
+
+    private static String buildApplyScript(List<String[]> prepared) {
         StringBuilder sh = new StringBuilder();
         sh.append("setenforce 0 2>/dev/null || true\n");
-        sh.append("echo \"== rvc overlays bind ==\"\n");
-        for (String target : targets) {
-            appendBind(sh, target, TMP_BG);
-            String dir = target.substring(0, target.lastIndexOf('/'));
-            for (String name : YELLOW) {
-                appendBind(sh, dir + "/" + name, TMP_DIR + "/" + name);
-            }
+        sh.append("OK=0\n");
+        for (String[] pair : prepared) {
+            String dst = pair[0];
+            String src = pair[1];
+            appendUnmountLegacy(sh, dst);
+            appendUnmountDir(sh, dst);
+            sh.append("chcon -R u:object_r:system_file:s0 ").append(q(src))
+                    .append(" 2>/dev/null || true\n");
+            sh.append("chmod 755 ").append(q(src)).append(" 2>/dev/null || true\n");
+            sh.append("chmod 644 ").append(q(src)).append("/* 2>/dev/null || true\n");
+            sh.append("if mount --bind ").append(q(src)).append(' ').append(q(dst))
+                    .append(" 2>&1; then\n");
+            sh.append("  if grep -F ' ").append(dst)
+                    .append(" ' /proc/mounts >/dev/null 2>&1; then\n");
+            sh.append("    OK=$((OK+1)); echo BOUND:").append(dst).append("\n");
+            sh.append("  else echo FAILBIND:").append(dst).append("; fi\n");
+            sh.append("else echo FAILBIND:").append(dst).append("; fi\n");
         }
         sh.append("setprop ctl.restart ").append(SERVICE).append(" 2>/dev/null || true\n");
-        sh.append("if grep -F \" ").append(targets.get(0))
-                .append(" \" /proc/mounts >/dev/null 2>&1; then echo BIND_OK;"
-                        + " else echo BIND_FAIL; fi\n");
+        sh.append("if [ \"$OK\" -gt 0 ]; then echo RVC_BIND_OK; else echo RVC_BIND_FAIL; fi\n");
         return sh.toString();
     }
 
-    private static void appendBind(StringBuilder sh, String target, String source) {
-        sh.append("if [ -f ").append(q(source)).append(" ] && [ -f ")
-                .append(q(target)).append(" ]; then\n");
-        sh.append("  _n=0; while grep -F \" ").append(target)
-                .append(" \" /proc/mounts >/dev/null 2>&1 && [ $_n -lt 12 ]; do umount ")
-                .append(q(target)).append(" 2>/dev/null || umount -l ")
-                .append(q(target)).append(" 2>/dev/null || break; _n=$((_n+1)); done\n");
-        sh.append("  chown root:root ").append(q(source)).append(" 2>&1 || true\n");
-        sh.append("  chmod 644 ").append(q(source)).append(" 2>&1 || true\n");
-        sh.append("  restorecon -v ").append(q(source)).append(" 2>&1 || true\n");
-        sh.append("  chcon u:object_r:system_file:s0 ").append(q(source)).append(" 2>&1 || true\n");
-        sh.append("  restorecon -v ").append(q(target)).append(" 2>&1 || true\n");
-        sh.append("  mount --bind ").append(q(source)).append(" ").append(q(target))
-                .append(" 2>&1 && echo \"BOUND:").append(target)
-                .append("\" || echo \"FAILBIND:").append(target).append("\"\n");
-        sh.append("  chmod 644 ").append(q(target)).append(" 2>&1 || true\n");
-        sh.append("  restorecon -v ").append(q(target)).append(" 2>&1 || true\n");
-        sh.append("fi\n");
-    }
-
-    private static String buildRemoveScript() {
+    private static String buildRemoveScript(Context c) {
         StringBuilder sh = new StringBuilder();
-        sh.append("echo \"== rvc overlays unbind ==\"\n");
-        for (String dir : TARGET_DIRS) {
-            for (String name : BG_NAMES) {
-                appendUnbind(sh, dir + "/" + name);
-            }
-            for (String name : YELLOW) {
-                appendUnbind(sh, dir + "/" + name);
-            }
-        }
+        sh.append("for d in");
+        for (String d : CANDIDATE_DIRS) sh.append(' ').append(q(d));
+        // Include any extra dirs found by discovery so remove also works on
+        // firmwares with a non-standard evsapp/rvc location.
+        for (String d : discoverDirs(c)) sh.append(' ').append(q(d));
+        sh.append("; do\n");
+        sh.append("  [ -d \"$d\" ] || continue\n");
+        sh.append("  for n in");
+        for (String n : BG_NAMES) sh.append(' ').append(q(n));
+        for (String n : YELLOW) sh.append(' ').append(q(n));
+        sh.append("; do\n");
+        sh.append("    _n=0; while grep -F \" $d/$n \" /proc/mounts >/dev/null 2>&1 ")
+                .append("&& [ $_n -lt 12 ]; do umount \"$d/$n\" 2>/dev/null || ")
+                .append("umount -l \"$d/$n\" 2>/dev/null || break; _n=$((_n+1)); done\n");
+        sh.append("  done\n");
+        sh.append("  _n=0; while grep -F \" $d \" /proc/mounts >/dev/null 2>&1 ")
+                .append("&& [ $_n -lt 12 ]; do umount \"$d\" 2>/dev/null || ")
+                .append("umount -l \"$d\" 2>/dev/null || break; _n=$((_n+1)); done\n");
+        sh.append("done\n");
         sh.append("setprop ctl.restart ").append(SERVICE).append(" 2>/dev/null || true\n");
-        sh.append("if grep -E \" /(system|vendor)/etc/automotive/evsapp/rvc/.*\\.png \"")
-                .append(" /proc/mounts >/dev/null 2>&1; then echo AINDA_MONTADO;"
-                        + " else echo LIVRE; fi\n");
+        sh.append("if grep -E ' /(system|vendor|product|odm)/etc/automotive/evsapp/rvc(/[^ ]*)? ' ")
+                .append("/proc/mounts >/dev/null 2>&1; then echo RVC_STILL_MOUNTED; ")
+                .append("else echo RVC_FREE; fi\n");
         return sh.toString();
     }
 
-    private static void appendUnbind(StringBuilder sh, String target) {
-        sh.append("_n=0; while grep -F \" ").append(target)
-                .append(" \" /proc/mounts >/dev/null 2>&1 && [ $_n -lt 12 ]; do umount ")
-                .append(q(target)).append(" 2>/dev/null || umount -l ")
-                .append(q(target)).append(" 2>/dev/null || break; _n=$((_n+1)); done\n");
-        sh.append("restorecon -v ").append(q(target)).append(" 2>/dev/null || true\n");
+    private static void appendUnmountLegacy(StringBuilder sh, String dst) {
+        sh.append("for n in");
+        for (String n : BG_NAMES) sh.append(' ').append(q(n));
+        for (String n : YELLOW) sh.append(' ').append(q(n));
+        sh.append("; do _n=0; while grep -F \" ").append(dst)
+                .append("/$n \" /proc/mounts >/dev/null 2>&1 && [ $_n -lt 12 ]; do ")
+                .append("umount \"").append(dst).append("/$n\" 2>/dev/null || ")
+                .append("umount -l \"").append(dst).append("/$n\" 2>/dev/null || break; ")
+                .append("_n=$((_n+1)); done; done\n");
     }
 
-    private static String runBest(String script, String successMarker) {
-        String local = runLocalAdb(script);
-        if (local != null && local.contains(successMarker)) return local;
-        String su = runSu(script);
-        if (su.contains(successMarker)) return su;
-        String direct = runDirect(script);
-        if (direct.contains(successMarker)) return direct;
-        StringBuilder all = new StringBuilder();
-        if (local != null) all.append("ADB: ").append(local).append('\n');
-        if (!su.isEmpty()) all.append("SU: ").append(su).append('\n');
-        all.append("DIRECT: ").append(direct);
-        return all.toString();
-    }
-
-    private static String runLocalAdb(String script) {
-        if (Boolean.FALSE.equals(localAdbUsable)) return null;
-        for (int port : LOCAL_ADB_PORTS) {
-            try {
-                String out = AdbBigScript.run(script, 45000, (command, timeoutMs) ->
-                        new LocalAdbClient("127.0.0.1", port).runShell(command, timeoutMs));
-                localAdbUsable = true;
-                return out;
-            } catch (Throwable ignored) {
-            }
-        }
-        localAdbUsable = false;
-        return null;
-    }
-
-    /**
-     * Some units have a usable su even when local adbd is not running; Shuber
-     * uses the same fallback order (adbd -> su -> plain shell).
-     */
-    private static String runSu(String script) {
-        if (Boolean.FALSE.equals(suUsable)) return "";
-        Process process = null;
-        try {
-            process = new ProcessBuilder("su", "0", "sh", "-c", script)
-                    .redirectErrorStream(true)
-                    .start();
-            StringBuilder out = new StringBuilder();
-            try (BufferedReader reader = new BufferedReader(new InputStreamReader(
-                    process.getInputStream(), StandardCharsets.UTF_8))) {
-                String line;
-                while ((line = reader.readLine()) != null) {
-                    out.append(line).append('\n');
-                }
-            }
-            if (!process.waitFor(45, TimeUnit.SECONDS)) {
-                process.destroy();
-                out.append("SU_TIMEOUT\n");
-                suUsable = false;
-            } else {
-                suUsable = true;
-            }
-            return out.toString();
-        } catch (Throwable t) {
-            suUsable = false;
-            return "SU_FAIL: " + t;
-        } finally {
-            if (process != null) process.destroy();
-        }
-    }
-
-    private static String runDirect(String script) {
-        Process process = null;
-        try {
-            process = new ProcessBuilder("sh", "-c", script)
-                    .redirectErrorStream(true)
-                    .start();
-            StringBuilder out = new StringBuilder();
-            try (BufferedReader reader = new BufferedReader(new InputStreamReader(
-                    process.getInputStream(), StandardCharsets.UTF_8))) {
-                String line;
-                while ((line = reader.readLine()) != null) {
-                    out.append(line).append('\n');
-                }
-            }
-            if (!process.waitFor(45, TimeUnit.SECONDS)) {
-                process.destroy();
-                out.append("SCRIPT_TIMEOUT\n");
-            }
-            return out.toString();
-        } catch (Throwable t) {
-            return "SCRIPT_ERROR: " + t;
-        } finally {
-            if (process != null) process.destroy();
-        }
+    private static void appendUnmountDir(StringBuilder sh, String dst) {
+        sh.append("_n=0; while grep -F \" ").append(dst)
+                .append(" \" /proc/mounts >/dev/null 2>&1 && [ $_n -lt 12 ]; do ")
+                .append("umount ").append(q(dst)).append(" 2>/dev/null || ")
+                .append("umount -l ").append(q(dst)).append(" 2>/dev/null || break; ")
+                .append("_n=$((_n+1)); done\n");
     }
 
     private static String q(String value) {
@@ -390,6 +469,6 @@ public final class RvcBlackBackground {
     private static String shortOutput(String out) {
         if (out == null) return "";
         String value = out.replace('\n', ' ').trim();
-        return value.length() > 600 ? value.substring(0, 600) : value;
+        return value.length() > 700 ? value.substring(0, 700) : value;
     }
 }

@@ -6,6 +6,7 @@ import android.graphics.Color;
 import android.graphics.drawable.ColorDrawable;
 import android.os.Handler;
 import android.os.Looper;
+import android.text.format.Formatter;
 import android.view.Gravity;
 import android.view.View;
 import android.view.Window;
@@ -17,8 +18,11 @@ import android.widget.Toast;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
+import com.ex2tools.iv.Prefs;
 import com.ex2tools.iv.R;
 import com.ex2tools.iv.ui.FlymePress;
+import com.google.android.material.button.MaterialButton;
+import com.google.android.material.materialswitch.MaterialSwitch;
 
 import java.util.List;
 
@@ -28,9 +32,16 @@ public final class TaskPanel {
     private final Handler handler = new Handler(Looper.getMainLooper());
     private Dialog dialog;
     private TaskListAdapter adapter;
+    private TextView summary;
     private TextView empty;
-    private TextView closeSelectedButton;
-    private boolean loading;
+    private TextView musicStatus;
+    private View loading;
+    private MaterialSwitch musicSwitch;
+    private MaterialButton closeAllButton;
+    private boolean loadingFlag;
+    private boolean binding;
+    private long lastAvail;
+    private long lastTotal;
 
     public TaskPanel(Context context) {
         this.context = context;
@@ -51,48 +62,62 @@ public final class TaskPanel {
             window.setType(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY);
             window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
             window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
-            window.setDimAmount(0.45f);
+            window.setDimAmount(0.5f);
             window.setGravity(Gravity.CENTER);
-            window.setLayout(dp(520), dp(460));
+            android.util.DisplayMetrics dm = context.getResources().getDisplayMetrics();
+            int w = Math.min(dp(960), (int) (dm.widthPixels * 0.74f));
+            int h = Math.min(dp(678), dm.heightPixels - dp(24));
+            window.setLayout(w, h);
         }
 
         RecyclerView list = dialog.findViewById(R.id.taskList);
         empty = dialog.findViewById(R.id.taskEmpty);
-        closeSelectedButton = dialog.findViewById(R.id.taskCloseSelected);
-        FlymePress.bind(closeSelectedButton);
+        summary = dialog.findViewById(R.id.taskSummary);
+        loading = dialog.findViewById(R.id.taskLoading);
+        musicStatus = dialog.findViewById(R.id.taskMusicStatus);
+        musicSwitch = dialog.findViewById(R.id.taskMusicSwitch);
+        closeAllButton = dialog.findViewById(R.id.taskCloseAll);
+        FlymePress.bind(closeAllButton);
+
         list.setLayoutManager(new LinearLayoutManager(context));
         adapter = new TaskListAdapter(new TaskListAdapter.Listener() {
             @Override
-            public void onToggleSelected(TaskEntry entry) {
-                adapter.toggleSelected(entry);
-                updateCloseButton();
-            }
-
-            @Override
             public void onToggleLock(TaskEntry entry) {
-                boolean locked = !entry.locked;
-                Tasks.setLocked(context, entry, locked);
-                entry.locked = locked;
-                entry.selected = !locked;
-                adapter.notifyEntry(entry);
-                updateCloseButton();
+                toggleLock(entry);
             }
 
             @Override
-            public void onSelectionChanged() {
-                updateCloseButton();
+            public void onClose(TaskEntry entry) {
+                closeOne(entry);
             }
         });
         list.setAdapter(adapter);
+
+        binding = true;
+        musicSwitch.setChecked(Prefs.keepMusicApps(context));
+        binding = false;
+        updateMusicStatus();
+        musicSwitch.setOnCheckedChangeListener((button, checked) -> {
+            if (binding) return;
+            Prefs.setKeepMusicApps(context, checked);
+            LauncherWhitelistOverlay.syncAsync(context, "ui");
+            updateMusicStatus();
+            Toast.makeText(context, R.string.task_music_applying, Toast.LENGTH_SHORT).show();
+        });
 
         ImageButton refresh = dialog.findViewById(R.id.taskRefresh);
         refresh.setOnClickListener(v -> load());
         ImageButton close = dialog.findViewById(R.id.taskDialogClose);
         close.setOnClickListener(v -> dismiss());
-        closeSelectedButton.setOnClickListener(v -> closeSelected());
-        dialog.setOnDismissListener(d -> dialog = null);
+        View done = dialog.findViewById(R.id.taskDialogDone);
+        FlymePress.bind(done);
+        done.setOnClickListener(v -> dismiss());
+        closeAllButton.setOnClickListener(v -> closeAll());
+        dialog.setOnDismissListener(d -> {
+            dialog = null;
+            adapter = null;
+        });
         dialog.show();
-        updateCloseButton();
         load();
     }
 
@@ -104,53 +129,89 @@ public final class TaskPanel {
     }
 
     private void load() {
-        if (loading) return;
-        loading = true;
+        if (loadingFlag) return;
+        loadingFlag = true;
+        if (loading != null) loading.setVisibility(View.VISIBLE);
+        if (empty != null) empty.setVisibility(View.GONE);
         new Thread(() -> {
             List<TaskEntry> tasks = Tasks.load(context);
+            long[] mem = Tasks.memoryInfo(context);
             handler.post(() -> {
-                loading = false;
+                loadingFlag = false;
                 if (dialog == null || adapter == null) return;
+                lastAvail = mem[0];
+                lastTotal = mem[1];
+                if (loading != null) loading.setVisibility(View.GONE);
                 adapter.setItems(tasks);
-                updateEmpty();
-                updateCloseButton();
+                if (empty != null) {
+                    empty.setVisibility(tasks.isEmpty() ? View.VISIBLE : View.GONE);
+                }
+                updateSummary();
             });
         }, "ex2-tasks-load").start();
     }
 
-    private void closeSelected() {
-        if (adapter == null) return;
-        List<TaskEntry> snapshot = adapter.items();
-        if (adapter.selectedCount() == 0) return;
-        FlymePress.setEnabled(closeSelectedButton, false);
+    private void updateSummary() {
+        if (summary == null) return;
+        int locked = adapter == null ? 0 : adapter.lockedCount();
+        String avail = Formatter.formatShortFileSize(context, lastAvail);
+        String total = Formatter.formatShortFileSize(context, lastTotal);
+        summary.setText(context.getString(R.string.task_summary_fmt, avail, total, locked));
+    }
+
+    private void updateMusicStatus() {
+        if (musicStatus == null) return;
+        musicStatus.setText(Prefs.keepMusicApps(context)
+                ? R.string.task_music_on : R.string.task_music_off);
+    }
+
+    private void toggleLock(TaskEntry entry) {
+        boolean locked = !entry.locked;
+        Tasks.setLocked(context, entry, locked);
+        entry.locked = locked;
+        if (adapter != null) adapter.notifyEntry(entry);
+        updateSummary();
+        Toast.makeText(context, context.getString(
+                locked ? R.string.task_pin_on : R.string.task_pin_off, entry.label),
+                Toast.LENGTH_SHORT).show();
+    }
+
+    private void closeOne(TaskEntry entry) {
+        if (entry == null) return;
         new Thread(() -> {
+            Tasks.close(context, entry);
+            handler.post(() -> {
+                if (dialog == null) return;
+                Toast.makeText(context, context.getString(
+                        R.string.task_closed_one, entry.label), Toast.LENGTH_SHORT).show();
+                load();
+            });
+        }, "ex2-tasks-close-one").start();
+    }
+
+    private void closeAll() {
+        if (adapter == null) return;
+        final List<TaskEntry> snapshot = adapter.items();
+        FlymePress.setEnabled(closeAllButton, false);
+        new Thread(() -> {
+            String front = Tasks.foregroundPackage(context);
             int count = 0;
             for (TaskEntry entry : snapshot) {
-                if (entry.selected && Tasks.close(context, entry)) count++;
+                if (entry.locked) continue;
+                if (front != null && front.equals(entry.packageName)) continue;
+                if (Tasks.close(context, entry)) count++;
             }
             final int closed = count;
             handler.post(() -> {
                 if (dialog == null) return;
+                FlymePress.setEnabled(closeAllButton, true);
                 Toast.makeText(context,
-                        context.getString(R.string.task_closed_fmt, closed),
+                        closed > 0 ? context.getString(R.string.task_closed_fmt, closed)
+                                : context.getString(R.string.task_none_closed),
                         Toast.LENGTH_SHORT).show();
                 load();
             });
         }, "ex2-tasks-close").start();
-    }
-
-    private void updateCloseButton() {
-        if (closeSelectedButton == null) return;
-        int count = adapter == null ? 0 : adapter.selectedCount();
-        closeSelectedButton.setText(count > 0
-                ? context.getString(R.string.task_close_selected_fmt, count)
-                : context.getString(R.string.task_close_selected));
-        FlymePress.setEnabled(closeSelectedButton, count > 0);
-    }
-
-    private void updateEmpty() {
-        if (empty == null || adapter == null) return;
-        empty.setVisibility(adapter.getItemCount() == 0 ? View.VISIBLE : View.GONE);
     }
 
     private int dp(int value) {

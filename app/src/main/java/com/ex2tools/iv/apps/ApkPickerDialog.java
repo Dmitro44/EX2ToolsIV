@@ -201,7 +201,7 @@ public final class ApkPickerDialog {
                 R.string.sounds_picker_wav_meta, false, null).show();
     }
 
-    /** Import a scenario JSON file from internal storage or USB. */
+    /** Импорт EX2ToolsIV JSON-файла настроек из внутренней памяти или USB. */
     public static void showJsonOpen(Context context, Listener listener) {
         Set<String> extensions = new HashSet<>();
         extensions.add(".json");
@@ -210,6 +210,28 @@ public final class ApkPickerDialog {
                 R.string.scenarios_import_empty,
                 R.drawable.ic_scenarios,
                 R.string.scenarios_import_meta, false, null).show();
+    }
+
+    /** Сохранение EX2ToolsIV JSON-файла настроек в выбранную папку. */
+    public static void showBackupSave(Context context, String defaultName, Listener listener) {
+        new ApkPickerDialog(context, listener, Collections.emptySet(),
+                R.string.settings_backup_export_title,
+                R.string.settings_backup_export_empty,
+                R.drawable.ic_settings,
+                0, true,
+                defaultName == null
+                        ? context.getString(R.string.settings_backup_file_name) : defaultName).show();
+    }
+
+    /** Открытие EX2ToolsIV JSON-файла настроек из внутренней памяти или USB. */
+    public static void showBackupOpen(Context context, Listener listener) {
+        Set<String> extensions = new HashSet<>();
+        extensions.add(".json");
+        new ApkPickerDialog(context, listener, extensions,
+                R.string.settings_backup_import_title,
+                R.string.settings_backup_import_empty,
+                R.drawable.ic_settings,
+                0, false, null).show();
     }
 
     /** Save a scenario JSON file into a chosen writable folder. */

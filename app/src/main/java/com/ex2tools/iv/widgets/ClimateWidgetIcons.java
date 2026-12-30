@@ -250,6 +250,10 @@ final class ClimateWidgetIcons {
                 : R.drawable.wg_ic_wheel_heat_light, false, Shape.WHEEL, on(wheel) ? 3 : 0);
     }
 
+    void seatPassenger(Integer level) {
+        set(R.id.img_seat_heat_passenger, R.drawable.wg_ic_seat, true, Shape.SEAT, seatLevel(level));
+    }
+
     void windshieldHeat(Boolean windshield) {
         set(R.id.img_windshield_heat, night ? R.drawable.wg_ic_windshield_heat_dark
                 : R.drawable.wg_ic_windshield_heat_light, false, Shape.FRONT_ELECTRIC, on(windshield) ? 1 : 0);
@@ -284,6 +288,19 @@ final class ClimateWidgetIcons {
         // Keep the pending indicator visible when there is no caption to show it.
         return pending && !active && !showLabels
                 ? surface : WidgetAppearance.buttonBackground(context, surface);
+    }
+
+    int muteButtonBackground(boolean muted, boolean transparent) {
+        if (!muted) return 0;
+        if (style.isFlyme()) {
+            return WidgetAppearance.flymeSurface(context,
+                    R.drawable.bg_wg_outline_red, R.drawable.bg_wg_flyme_red);
+        }
+        if (transparent) return 0;
+        if (!WidgetAppearance.usesGlass(context)) {
+            return accentBoost ? R.drawable.bg_wg_chip_on_red_boost : R.drawable.bg_wg_chip_on_red;
+        }
+        return accentBoost ? R.drawable.bg_wg_glass_accent_red : R.drawable.bg_wg_glass_red;
     }
 
     int standaloneButtonBackground(int chip, boolean active, boolean pending) {

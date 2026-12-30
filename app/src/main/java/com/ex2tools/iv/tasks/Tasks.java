@@ -125,7 +125,39 @@ public final class Tasks {
         else locks.remove(entry.packageName);
         Prefs.setLockedApps(c, locks);
         entry.locked = locked;
+        LauncherWhitelistOverlay.syncAsync(c, locked ? "lock" : "unlock");
         return true;
+    }
+
+    /** Свободная и полная оперативная память, байты: {avail, total}. */
+    public static long[] memoryInfo(Context c) {
+        try {
+            ActivityManager am = (ActivityManager) c.getSystemService(Context.ACTIVITY_SERVICE);
+            if (am == null) return new long[]{0L, 0L};
+            ActivityManager.MemoryInfo mi = new ActivityManager.MemoryInfo();
+            am.getMemoryInfo(mi);
+            return new long[]{Math.max(0L, mi.availMem), Math.max(0L, mi.totalMem)};
+        } catch (Throwable t) {
+            return new long[]{0L, 0L};
+        }
+    }
+
+    /** Пакет приложения на переднем плане (не наш), чтобы не закрыть его кнопкой «Закрыть все». */
+    public static String foregroundPackage(Context c) {
+        try {
+            ActivityManager am = (ActivityManager) c.getSystemService(Context.ACTIVITY_SERVICE);
+            if (am == null) return null;
+            List<ActivityManager.RunningTaskInfo> tasks = am.getRunningTasks(4);
+            if (tasks == null) return null;
+            String self = c.getPackageName();
+            for (ActivityManager.RunningTaskInfo task : tasks) {
+                if (task == null || task.topActivity == null) continue;
+                String pkg = task.topActivity.getPackageName();
+                if (pkg != null && !pkg.equals(self)) return pkg;
+            }
+        } catch (Throwable ignored) {
+        }
+        return null;
     }
 
     private static Map<String, Integer> recentTaskIds(Context c, ActivityManager am) {

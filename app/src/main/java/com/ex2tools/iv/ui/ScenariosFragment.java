@@ -29,6 +29,7 @@ import com.ex2tools.iv.apps.AppsRepository;
 import com.ex2tools.iv.apps.InstalledApp;
 import com.ex2tools.iv.car.CarProps;
 import com.ex2tools.iv.scenarios.Scenario;
+import com.ex2tools.iv.scenarios.ScenarioEngine;
 import com.ex2tools.iv.scenarios.ScenarioJournal;
 import com.ex2tools.iv.scenarios.ScenarioRule;
 import com.ex2tools.iv.scenarios.ScenarioService;
@@ -77,6 +78,7 @@ public final class ScenariosFragment extends Fragment {
     private LinearLayout actions;
     private boolean binding;
     private String editorScenarioId;
+    private final Runnable statusRefresh = this::updateStatus;
 
     public ScenariosFragment() {
         super(R.layout.fragment_scenarios);
@@ -354,6 +356,10 @@ public final class ScenariosFragment extends Fragment {
     @Override
     public void onResume() {
         super.onResume();
+        if (isAdded()) {
+            ScenarioService.sync(requireContext());
+            main.postDelayed(this::updateStatus, 500L);
+        }
         updateStatus();
     }
 
@@ -398,8 +404,21 @@ public final class ScenariosFragment extends Fragment {
             View row = inflater.inflate(R.layout.item_scenario_rule, container, false);
             TextView label = row.findViewById(R.id.ruleLabel);
             label.setText(ScenarioTypes.describe(requireContext(), rule));
+            final int position = index;
             if (isLogic(rule.type)) {
                 label.setOnClickListener(v -> editLogic(rule));
+            } else {
+                label.setOnClickListener(v -> editRuleMenu(kind, rule, new RuleSlot() {
+                    @Override
+                    public void set(ScenarioRule replacement) {
+                        rules.set(position, replacement);
+                    }
+
+                    @Override
+                    public void remove() {
+                        rules.remove(position);
+                    }
+                }));
             }
             if (kind == Kind.CONDITION && container == conditions) {
                 label.setOnLongClickListener(v -> {
@@ -412,7 +431,6 @@ public final class ScenariosFragment extends Fragment {
                     return true;
                 });
             }
-            final int position = index;
             row.findViewById(R.id.ruleUp).setOnClickListener(v -> {
                 if (position <= 0) return;
                 rules.add(position - 1, rules.remove(position));
@@ -446,6 +464,62 @@ public final class ScenariosFragment extends Fragment {
         void accept(ScenarioRule rule);
     }
 
+    private interface RuleSlot {
+        void set(ScenarioRule rule);
+        void remove();
+    }
+
+    private void editRuleMenu(Kind kind, ScenarioRule rule, RuleSlot slot) {
+        editRuleMenu(kind, rule, slot, null);
+    }
+
+    private void editRuleMenu(Kind kind, ScenarioRule rule, RuleSlot slot, Runnable after) {
+        Runnable commit = () -> {
+            persist(false);
+            renderEditor();
+            if (after != null) after.run();
+        };
+        String[] items = {
+                getString(R.string.scenarios_edit_params),
+                getString(R.string.scenarios_change_type),
+                getString(R.string.scenarios_delete)
+        };
+        new FlymeDialogBuilder(requireContext())
+                .setTitle(ScenarioTypes.describe(requireContext(), rule))
+                .setItems(items, (d, which) -> {
+                    if (which == 0) {
+                        askParams(kind, rule.type, replacement -> {
+                            slot.set(replacement);
+                            commit.run();
+                            if (isLogic(replacement.type)) {
+                                main.post(() -> editLogic(replacement, () -> {
+                                    slot.set(replacement);
+                                    persist(false);
+                                    renderEditor();
+                                }));
+                            }
+                        }, rule);
+                    } else if (which == 1) {
+                        pickRule(kind, replacement -> {
+                            slot.set(replacement);
+                            commit.run();
+                            if (isLogic(replacement.type)) {
+                                main.post(() -> editLogic(replacement, () -> {
+                                    slot.set(replacement);
+                                    persist(false);
+                                    renderEditor();
+                                }));
+                            }
+                        });
+                    } else {
+                        slot.remove();
+                        commit.run();
+                    }
+                })
+                .setNegativeButton(R.string.confirm_cancel, null)
+                .show();
+    }
+
     private void pickRule(Kind kind, RuleConsumer consumer) {
         String[] types = typesFor(kind);
         String[] labels = new String[types.length];
@@ -468,7 +542,9 @@ public final class ScenariosFragment extends Fragment {
                     ScenarioTypes.T_UNLOCK, ScenarioTypes.T_IGNITION_ON, ScenarioTypes.T_IGNITION_OFF,
                     ScenarioTypes.T_GEAR, ScenarioTypes.T_TIME, ScenarioTypes.T_APP_OPEN,
                     ScenarioTypes.T_MANUAL, ScenarioTypes.T_WIFI_ON, ScenarioTypes.T_WIFI_OFF,
-                    ScenarioTypes.T_USB_ON, ScenarioTypes.T_USB_OFF, ScenarioTypes.T_CALL_RINGING,
+                    ScenarioTypes.T_USB_ON, ScenarioTypes.T_USB_OFF,
+                    ScenarioTypes.T_BLUETOOTH_ON, ScenarioTypes.T_BLUETOOTH_OFF,
+                    ScenarioTypes.T_CALL_RINGING,
                     ScenarioTypes.T_CALL_OFFHOOK, ScenarioTypes.T_CALL_IDLE,
                     ScenarioTypes.T_CHARGING_ON, ScenarioTypes.T_CHARGING_OFF,
                     ScenarioTypes.T_SPEED, ScenarioTypes.T_SOC, ScenarioTypes.T_RANGE,
@@ -482,6 +558,7 @@ public final class ScenariosFragment extends Fragment {
             return new String[]{
                     ScenarioTypes.C_GEAR, ScenarioTypes.C_IGNITION, ScenarioTypes.C_SCREEN,
                     ScenarioTypes.C_TIME, ScenarioTypes.C_APP_OPEN, ScenarioTypes.C_WIFI,
+                    ScenarioTypes.C_BLUETOOTH,
                     ScenarioTypes.C_CALL, ScenarioTypes.C_VARIABLE, ScenarioTypes.C_SPEED,
                     ScenarioTypes.C_SOC, ScenarioTypes.C_RANGE, ScenarioTypes.C_DOOR,
                     ScenarioTypes.C_WIFI_SSID, ScenarioTypes.C_SCENARIO_RUNNING,
@@ -489,10 +566,14 @@ public final class ScenariosFragment extends Fragment {
             };
         }
         return new String[]{
-                ScenarioTypes.A_OPEN_APP, ScenarioTypes.A_WAIT,
+                ScenarioTypes.A_OPEN_APP, ScenarioTypes.A_MINIMIZE,
+                ScenarioTypes.A_BLUETOOTH,
+                ScenarioTypes.A_WAIT,
                 ScenarioTypes.A_HIDE_OVERLAYS, ScenarioTypes.A_SET_TEMP,
                 ScenarioTypes.A_SET_FAN, ScenarioTypes.A_WHEEL_HEAT,
                 ScenarioTypes.A_SEAT_HEAT, ScenarioTypes.A_NOTIFY,
+                ScenarioTypes.A_MEDIA_PLAY_PAUSE,
+                ScenarioTypes.A_MEDIA_PLAY, ScenarioTypes.A_MEDIA_PAUSE,
                 ScenarioTypes.A_SET_VAR, ScenarioTypes.A_CHANGE_VAR,
                 ScenarioTypes.A_COPY_VAR, ScenarioTypes.A_IF,
                 ScenarioTypes.A_REPEAT, ScenarioTypes.A_WAIT_UNTIL,
@@ -519,6 +600,10 @@ public final class ScenariosFragment extends Fragment {
     }
 
     private void askParams(Kind kind, String type, RuleConsumer consumer) {
+        askParams(kind, type, consumer, null);
+    }
+
+    private void askParams(Kind kind, String type, RuleConsumer consumer, ScenarioRule initial) {
         switch (type) {
             case ScenarioTypes.T_GEAR:
             case ScenarioTypes.C_GEAR:
@@ -526,7 +611,8 @@ public final class ScenariosFragment extends Fragment {
                 break;
             case ScenarioTypes.T_TIME:
             case ScenarioTypes.C_TIME:
-                askTime((from, to) -> {
+                askTime(textParam(initial, "from", "00:00"),
+                        textParam(initial, "to", "23:59"), (from, to) -> {
                     ScenarioRule rule = new ScenarioRule(type);
                     put(rule, "from", from);
                     put(rule, "to", to);
@@ -539,15 +625,23 @@ public final class ScenariosFragment extends Fragment {
                 pickApp(pkg -> consumer.accept(rule(type, "package", pkg)));
                 break;
             case ScenarioTypes.A_WAIT:
-                askText(getString(R.string.scenarios_param_ms), "1000", true,
+                askText(getString(R.string.scenarios_param_ms),
+                        String.valueOf(intParam(initial, "ms", 1000)), true,
                         value -> consumer.accept(ruleInt(type, "ms", parse(value, 1000))));
                 break;
+            case ScenarioTypes.A_MINIMIZE:
+                askText(getString(R.string.scenarios_action_minimize_delay),
+                        String.valueOf(intParam(initial, "ms", 1500)), true,
+                        value -> consumer.accept(ruleInt(type, "ms", parse(value, 1500))));
+                break;
             case ScenarioTypes.A_SET_TEMP:
-                askText(getString(R.string.scenarios_param_temp), "22", true,
+                askText(getString(R.string.scenarios_param_temp),
+                        textParam(initial, "value", "22"), true,
                         value -> consumer.accept(rule(type, "value", value)));
                 break;
             case ScenarioTypes.A_SET_FAN:
-                askText(getString(R.string.scenarios_param_fan), "3", true,
+                askText(getString(R.string.scenarios_param_fan),
+                        String.valueOf(intParam(initial, "level", 3)), true,
                         value -> consumer.accept(ruleInt(type, "level", parse(value, 3))));
                 break;
             case ScenarioTypes.A_WHEEL_HEAT:
@@ -567,6 +661,8 @@ public final class ScenariosFragment extends Fragment {
             case ScenarioTypes.C_IGNITION:
             case ScenarioTypes.C_SCREEN:
             case ScenarioTypes.C_WIFI:
+            case ScenarioTypes.C_BLUETOOTH:
+            case ScenarioTypes.A_BLUETOOTH:
             case ScenarioTypes.A_SET_AC:
             case ScenarioTypes.A_SET_RECIRC:
             case ScenarioTypes.A_SET_REAR_DEFROST:
@@ -594,7 +690,8 @@ public final class ScenariosFragment extends Fragment {
                 break;
             case ScenarioTypes.T_WIFI_SSID:
             case ScenarioTypes.C_WIFI_SSID:
-                askText(getString(R.string.scenarios_param_ssid), "", false, value ->
+                askText(getString(R.string.scenarios_param_ssid),
+                        textParam(initial, "ssid", ""), false, value ->
                         consumer.accept(rule(type, "ssid", value.trim())));
                 break;
             case ScenarioTypes.T_STEERING:
@@ -618,7 +715,8 @@ public final class ScenariosFragment extends Fragment {
                 chooseWeekdays(days -> consumer.accept(rule(type, "days", days)));
                 break;
             case ScenarioTypes.T_VOICE:
-                askText(getString(R.string.scenarios_param_phrase), "", false, value -> {
+                askText(getString(R.string.scenarios_param_phrase),
+                        textParam(initial, "phrase", ""), false, value -> {
                     if (value.trim().isEmpty()) {
                         Toast.makeText(requireContext(), R.string.scenarios_name_required,
                                 Toast.LENGTH_SHORT).show();
@@ -628,8 +726,9 @@ public final class ScenariosFragment extends Fragment {
                 });
                 break;
             case ScenarioTypes.C_VARIABLE:
-                askName(name -> chooseOp(op -> askText(getString(R.string.scenarios_param_value),
-                        "", false, value -> {
+                askName(textParam(initial, "name", ""), name ->
+                        chooseOp(op -> askText(getString(R.string.scenarios_param_value),
+                        textParam(initial, "value", ""), false, value -> {
                             ScenarioRule rule = new ScenarioRule(type);
                             put(rule, "name", name);
                             put(rule, "op", op);
@@ -643,7 +742,8 @@ public final class ScenariosFragment extends Fragment {
             case ScenarioTypes.T_SPEED:
             case ScenarioTypes.T_SOC:
             case ScenarioTypes.T_RANGE:
-                chooseOp(op -> askText(getString(R.string.scenarios_param_value), "0", true,
+                chooseOp(op -> askText(getString(R.string.scenarios_param_value),
+                        textParam(initial, "value", "0"), true,
                         value -> {
                             ScenarioRule rule = new ScenarioRule(type);
                             put(rule, "op", op);
@@ -652,7 +752,9 @@ public final class ScenariosFragment extends Fragment {
                         }));
                 break;
             case ScenarioTypes.A_SET_VAR:
-                askName(name -> askText(getString(R.string.scenarios_param_value), "", false,
+                askName(textParam(initial, "name", ""), name ->
+                        askText(getString(R.string.scenarios_param_value),
+                        textParam(initial, "value", ""), false,
                         value -> chooseGlobal(global -> {
                             ScenarioRule rule = new ScenarioRule(type);
                             put(rule, "name", name);
@@ -662,7 +764,9 @@ public final class ScenariosFragment extends Fragment {
                         })));
                 break;
             case ScenarioTypes.A_CHANGE_VAR:
-                askName(name -> askText(getString(R.string.scenarios_param_delta), "1", true,
+                askName(textParam(initial, "name", ""), name ->
+                        askText(getString(R.string.scenarios_param_delta),
+                        textParam(initial, "delta", "1"), true,
                         value -> chooseGlobal(global -> {
                             ScenarioRule rule = new ScenarioRule(type);
                             put(rule, "name", name);
@@ -672,7 +776,8 @@ public final class ScenariosFragment extends Fragment {
                         })));
                 break;
             case ScenarioTypes.A_COPY_VAR:
-                askName(from -> askName(to -> chooseGlobal(global -> {
+                askName(textParam(initial, "from", ""), from ->
+                        askName(textParam(initial, "to", ""), to -> chooseGlobal(global -> {
                     ScenarioRule rule = new ScenarioRule(type);
                     put(rule, "from", from);
                     put(rule, "to", to);
@@ -681,7 +786,8 @@ public final class ScenariosFragment extends Fragment {
                 }), R.string.scenarios_param_to_var), R.string.scenarios_param_from_var);
                 break;
             case ScenarioTypes.A_NOTIFY:
-                askText(getString(R.string.scenarios_param_text), "", false,
+                askText(getString(R.string.scenarios_param_text),
+                        textParam(initial, "text", ""), false,
                         value -> consumer.accept(rule(type, "text", value)));
                 break;
             case ScenarioTypes.A_RUN_SCENARIO:
@@ -721,7 +827,7 @@ public final class ScenariosFragment extends Fragment {
                 break;
             case ScenarioTypes.A_SET_WINDOW:
                 chooseWindow(window -> askText(getString(R.string.scenarios_param_position),
-                        "0", true, position -> {
+                        String.valueOf(intParam(initial, "position", 0)), true, position -> {
                             ScenarioRule rule = new ScenarioRule(type);
                             put(rule, "window", window);
                             put(rule, "position", position);
@@ -732,7 +838,8 @@ public final class ScenariosFragment extends Fragment {
                 consumer.accept(new ScenarioRule(type));
                 break;
             case ScenarioTypes.A_REPEAT:
-                askText(getString(R.string.scenarios_param_count), "2", true,
+                askText(getString(R.string.scenarios_param_count),
+                        String.valueOf(intParam(initial, "count", 2)), true,
                         value -> {
                             ScenarioRule rule = new ScenarioRule(type);
                             put(rule, "count", parse(value, 2));
@@ -740,7 +847,8 @@ public final class ScenariosFragment extends Fragment {
                         });
                 break;
             case ScenarioTypes.A_WAIT_UNTIL:
-                askText(getString(R.string.scenarios_param_timeout), "10000", true,
+                askText(getString(R.string.scenarios_param_timeout),
+                        String.valueOf(intParam(initial, "timeoutMs", 10000)), true,
                         value -> {
                             ScenarioRule rule = new ScenarioRule(type);
                             put(rule, "timeoutMs", parse(value, 10000));
@@ -748,8 +856,8 @@ public final class ScenariosFragment extends Fragment {
                         });
                 break;
             case ScenarioTypes.A_OPEN_COMPONENT:
-                pickApp(pkg -> askText(getString(R.string.scenarios_param_component), "",
-                        false, component -> {
+                pickApp(pkg -> askText(getString(R.string.scenarios_param_component),
+                        textParam(initial, "component", ""), false, component -> {
                             ScenarioRule rule = new ScenarioRule(type);
                             put(rule, "package", pkg);
                             put(rule, "component", component.trim());
@@ -760,7 +868,8 @@ public final class ScenariosFragment extends Fragment {
                 pickApp(pkg -> consumer.accept(rule(type, "package", pkg)));
                 break;
             case ScenarioTypes.A_SPEAK:
-                askText(getString(R.string.scenarios_param_text), "", false, value ->
+                askText(getString(R.string.scenarios_param_text),
+                        textParam(initial, "text", ""), false, value ->
                         consumer.accept(rule(type, "text", value)));
                 break;
             case ScenarioTypes.A_OPEN_SETTINGS:
@@ -834,6 +943,10 @@ public final class ScenariosFragment extends Fragment {
     }
 
     private void editLogic(ScenarioRule rule) {
+        editLogic(rule, null);
+    }
+
+    private void editLogic(ScenarioRule rule, Runnable onChanged) {
         boolean ifRule = ScenarioTypes.A_IF.equals(rule.type);
         boolean wait = ScenarioTypes.A_WAIT_UNTIL.equals(rule.type);
         List<String> items = new ArrayList<>();
@@ -847,13 +960,13 @@ public final class ScenariosFragment extends Fragment {
                 .setItems(items.toArray(new String[0]), (d, which) -> {
                     String picked = items.get(which);
                     if (picked.equals(getString(R.string.scenarios_conditions))) {
-                        manageArray(rule, "conditions", Kind.CONDITION);
+                        manageArray(rule, "conditions", Kind.CONDITION, onChanged);
                     } else if (picked.equals(getString(R.string.scenarios_actions))) {
-                        manageArray(rule, "actions", Kind.ACTION);
+                        manageArray(rule, "actions", Kind.ACTION, onChanged);
                     } else if (picked.equals(getString(R.string.scenarios_else_actions))) {
-                        manageArray(rule, "else", Kind.ACTION);
+                        manageArray(rule, "else", Kind.ACTION, onChanged);
                     } else if (picked.equals(getString(R.string.scenarios_timeout_actions))) {
-                        manageArray(rule, "timeoutActions", Kind.ACTION);
+                        manageArray(rule, "timeoutActions", Kind.ACTION, onChanged);
                     }
                 })
                 .setNegativeButton(R.string.confirm_cancel, null)
@@ -861,6 +974,10 @@ public final class ScenariosFragment extends Fragment {
     }
 
     private void manageArray(ScenarioRule owner, String key, Kind kind) {
+        manageArray(owner, key, kind, null);
+    }
+
+    private void manageArray(ScenarioRule owner, String key, Kind kind, Runnable onChanged) {
         JSONArray array = owner.params.optJSONArray(key);
         if (array == null) {
             array = new JSONArray();
@@ -876,10 +993,35 @@ public final class ScenariosFragment extends Fragment {
                 .setTitle(kind == Kind.CONDITION ? R.string.scenarios_conditions
                         : R.string.scenarios_actions)
                 .setItems(labels.toArray(new String[0]), (d, which) -> {
-                    target.remove(which);
-                    persist(false);
-                    renderEditor();
-                    main.post(() -> manageArray(owner, key, kind));
+                    JSONObject object = target.optJSONObject(which);
+                    ScenarioRule nested = ScenarioRule.fromJson(object);
+                    if (nested == null) return;
+                    if (isLogic(nested.type)) {
+                        editLogic(nested, () -> {
+                            try {
+                                target.put(which, nested.toJson());
+                            } catch (Throwable ignored) {
+                            }
+                            persist(false);
+                            renderEditor();
+                            if (onChanged != null) onChanged.run();
+                        });
+                    } else {
+                        editRuleMenu(kind, nested, new RuleSlot() {
+                            @Override
+                            public void set(ScenarioRule replacement) {
+                                try {
+                                    target.put(which, replacement.toJson());
+                                } catch (Throwable ignored) {
+                                }
+                            }
+
+                            @Override
+                            public void remove() {
+                                target.remove(which);
+                            }
+                        }, onChanged);
+                    }
                 })
                 .setPositiveButton(R.string.scenarios_add_item, (d, which) ->
                         pickRule(kind, rule -> {
@@ -889,7 +1031,8 @@ public final class ScenariosFragment extends Fragment {
                             }
                             persist(false);
                             renderEditor();
-                            main.post(() -> manageArray(owner, key, kind));
+                            if (onChanged != null) onChanged.run();
+                            main.post(() -> manageArray(owner, key, kind, onChanged));
                         }))
                 .setNegativeButton(R.string.scenarios_done, null)
                 .show();
@@ -899,8 +1042,11 @@ public final class ScenariosFragment extends Fragment {
         new FlymeDialogBuilder(requireContext())
                 .setTitle(R.string.scenarios_param_gear)
                 .setItems(new String[]{getString(R.string.scenarios_gear_p),
+                        getString(R.string.scenarios_gear_r),
+                        getString(R.string.scenarios_gear_n),
                         getString(R.string.scenarios_gear_d)}, (d, which) ->
-                        consumer.accept(which == 0 ? "P" : "D"))
+                        consumer.accept(which == 0 ? "P" : which == 1 ? "R"
+                                : which == 2 ? "N" : "D"))
                 .setNegativeButton(R.string.confirm_cancel, null)
                 .show();
     }
@@ -1179,11 +1325,19 @@ public final class ScenariosFragment extends Fragment {
     }
 
     private void askName(Consumer<String> consumer) {
-        askName(consumer, R.string.scenarios_param_name);
+        askName("", consumer, R.string.scenarios_param_name);
     }
 
     private void askName(Consumer<String> consumer, int title) {
-        askText(getString(title), "", false, value -> {
+        askName("", consumer, title);
+    }
+
+    private void askName(String initial, Consumer<String> consumer) {
+        askName(initial, consumer, R.string.scenarios_param_name);
+    }
+
+    private void askName(String initial, Consumer<String> consumer, int title) {
+        askText(getString(title), initial == null ? "" : initial, false, value -> {
             if (value.trim().isEmpty()) {
                 Toast.makeText(requireContext(), R.string.scenarios_name_required,
                         Toast.LENGTH_SHORT).show();
@@ -1218,16 +1372,20 @@ public final class ScenariosFragment extends Fragment {
     }
 
     private void askTime(TimeConsumer consumer) {
+        askTime("00:00", "23:59", consumer);
+    }
+
+    private void askTime(String initialFrom, String initialTo, TimeConsumer consumer) {
         EditText from = new EditText(requireContext());
         from.setHint("00:00");
-        from.setText("00:00");
+        from.setText(initialFrom == null ? "00:00" : initialFrom);
         from.setTextColor(requireContext().getColor(R.color.flyme_label_level1));
         from.setHintTextColor(requireContext().getColor(R.color.flyme_label_level2));
         from.setBackgroundResource(R.drawable.flyme_button_background);
         from.setPadding(dp(16), dp(10), dp(16), dp(10));
         EditText to = new EditText(requireContext());
         to.setHint("23:59");
-        to.setText("23:59");
+        to.setText(initialTo == null ? "23:59" : initialTo);
         to.setTextColor(requireContext().getColor(R.color.flyme_label_level1));
         to.setHintTextColor(requireContext().getColor(R.color.flyme_label_level2));
         to.setBackgroundResource(R.drawable.flyme_button_background);
@@ -1241,8 +1399,19 @@ public final class ScenariosFragment extends Fragment {
         new FlymeDialogBuilder(requireContext())
                 .setTitle(R.string.scenarios_trigger_time)
                 .setView(box)
-                .setPositiveButton(R.string.scenarios_save, (d, which) ->
-                        consumer.accept(from.getText().toString(), to.getText().toString()))
+                .setPositiveButton(R.string.scenarios_save, (d, which) -> {
+                    String rawFrom = from.getText().toString();
+                    String rawTo = to.getText().toString();
+                    String normalizedFrom = ScenarioEngine.normalizeTime(rawFrom);
+                    String normalizedTo = ScenarioEngine.normalizeTime(rawTo);
+                    if (normalizedFrom == null || normalizedTo == null) {
+                        Toast.makeText(requireContext(), R.string.scenarios_time_invalid,
+                                Toast.LENGTH_SHORT).show();
+                        askTime(rawFrom, rawTo, consumer);
+                        return;
+                    }
+                    consumer.accept(normalizedFrom, normalizedTo);
+                })
                 .setNegativeButton(R.string.confirm_cancel, null)
                 .show();
     }
@@ -1296,6 +1465,14 @@ public final class ScenariosFragment extends Fragment {
         }
     }
 
+    private static String textParam(ScenarioRule rule, String key, String fallback) {
+        return rule == null ? fallback : rule.string(key, fallback);
+    }
+
+    private static int intParam(ScenarioRule rule, String key, int fallback) {
+        return rule == null ? fallback : rule.integer(key, fallback);
+    }
+
     private static ScenarioRule rule(String type, String key, String value) {
         ScenarioRule rule = new ScenarioRule(type);
         put(rule, key, value);
@@ -1330,6 +1507,10 @@ public final class ScenariosFragment extends Fragment {
         }
         ScenarioStore.save(requireContext(), scenarios);
         refreshList();
+        // ScenarioService.sync() стартует/останавливает сервис асинхронно (onCreate/onDestroy),
+        // поэтому статус «Сервис работает / не запущен» перепроверяем после запуска.
+        main.removeCallbacks(statusRefresh);
+        main.postDelayed(statusRefresh, 600L);
         if (toast) Toast.makeText(requireContext(), R.string.scenarios_saved,
                 Toast.LENGTH_SHORT).show();
     }
@@ -1436,6 +1617,7 @@ public final class ScenariosFragment extends Fragment {
 
     @Override
     public void onDestroyView() {
+        main.removeCallbacks(statusRefresh);
         io.shutdownNow();
         super.onDestroyView();
     }

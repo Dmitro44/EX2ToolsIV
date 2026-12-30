@@ -28,7 +28,6 @@ import com.ex2tools.iv.service.DriveRegenWatchService;
 import com.ex2tools.iv.status.StatusIconService;
 import com.ex2tools.iv.status.TripResetService;
 import com.ex2tools.iv.tasks.TaskManagerButtonService;
-import com.ex2tools.iv.voice.VoiceService;
 import com.ex2tools.iv.widgets.OverlayWidgetService;
 import com.ex2tools.iv.widgets.WidgetUpdateService;
 
@@ -270,16 +269,16 @@ public final class ServiceModeManager {
         } catch (Throwable ignored) {
         }
         try {
-            VoiceService.stop(c);
-        } catch (Throwable ignored) {
-        }
-        try {
             DriveRegenWatchService.stop(c);
             com.ex2tools.iv.service.ComfortRestoreService.stop(c);
         } catch (Throwable ignored) {
         }
         try {
             c.stopService(new Intent(c, DriveRegenService.class));
+        } catch (Throwable ignored) {
+        }
+        try {
+            com.ex2tools.iv.voice.VoiceService.stop(c);
         } catch (Throwable ignored) {
         }
         try {
@@ -323,14 +322,10 @@ public final class ServiceModeManager {
         } catch (Throwable t) {
             LogStore.add(c, "restore drive watch failed: " + t);
         }
-        if (Prefs.voiceEnabled(c)) {
-            new Handler(Looper.getMainLooper()).postDelayed(() -> {
-                try {
-                    VoiceService.start(c);
-                } catch (Throwable t) {
-                    LogStore.add(c, "restore voice failed: " + t);
-                }
-            }, 3000L);
+        try {
+            com.ex2tools.iv.voice.VoiceService.sync(c);
+        } catch (Throwable t) {
+            LogStore.add(c, "restore voice failed: " + t);
         }
     }
 

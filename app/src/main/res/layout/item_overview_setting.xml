@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@drawable/bg_panel"
+    android:gravity="center_vertical"
+    android:minHeight="64dp"
+    android:orientation="horizontal"
+    android:paddingStart="10dp"
+    android:paddingTop="6dp"
+    android:paddingEnd="8dp"
+    android:paddingBottom="6dp">
+
+    <com.ex2tools.iv.ui.FlymeSwitch
+        android:id="@+id/overviewRowSwitch"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginEnd="12dp" />
+
+    <TextView
+        android:id="@+id/overviewRowTitle"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:ellipsize="end"
+        android:fontFamily="sans-serif-medium"
+        android:maxLines="2"
+        android:textColor="@color/flyme_label_level1"
+        android:textSize="20sp" />
+
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/overviewRowUp"
+        style="@style/Widget.EX2.SecondaryButton"
+        android:layout_width="48dp"
+        android:layout_height="44dp"
+        android:layout_marginStart="8dp"
+        android:minWidth="0dp"
+        android:padding="0dp"
+        android:text="↑"
+        android:textSize="19sp" />
+
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/overviewRowDown"
+        style="@style/Widget.EX2.SecondaryButton"
+        android:layout_width="48dp"
+        android:layout_height="44dp"
+        android:layout_marginStart="6dp"
+        android:minWidth="0dp"
+        android:padding="0dp"
+        android:text="↓"
+        android:textSize="19sp" />
+</LinearLayout>

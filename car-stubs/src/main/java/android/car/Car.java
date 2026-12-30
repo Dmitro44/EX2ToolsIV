@@ -23,6 +23,10 @@ public final class Car {
         throw new UnsupportedOperationException("stub");
     }
 
+    public boolean isConnected() {
+        throw new UnsupportedOperationException("stub");
+    }
+
     public void disconnect() {
         throw new UnsupportedOperationException("stub");
     }

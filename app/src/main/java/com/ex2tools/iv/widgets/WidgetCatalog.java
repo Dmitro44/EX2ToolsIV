@@ -72,6 +72,10 @@ public final class WidgetCatalog {
                 R.layout.widget_recirc, 96, 96, 660, 310);
         add(WidgetsCommon.SIZE_WHEEL_HEAT, R.string.widget_name_wheel_heat,
                 R.layout.widget_wheel_heat, 96, 96, 560, 310);
+        add(WidgetsCommon.SIZE_SEAT_PASSENGER, R.string.widget_name_seat_passenger_heat,
+                R.layout.widget_seat_passenger_heat, 96, 96, 660, 520);
+        add(WidgetsCommon.SIZE_PARKING_COMFORT, R.string.widget_name_parking_comfort,
+                R.layout.widget_parking_comfort, 96, 96, 560, 520);
         add(WidgetsCommon.SIZE_WINDSHIELD_HEAT, R.string.widget_name_windshield_heat,
                 R.layout.widget_windshield_heat, 160, 100, 480, 420);
         add(WidgetsCommon.SIZE_BATTERY_RANGE, R.string.widgets_size_battery_range,
@@ -86,6 +90,12 @@ public final class WidgetCatalog {
                 R.layout.widget_mute, 160, 120, 360, 820);
         add(WidgetsCommon.SIZE_PLAYER, R.string.widget_name_player,
                 R.layout.widget_player, 420, 150, 40, 960);
+        add(WidgetsCommon.SIZE_SCENARIOS, R.string.widget_name_scenarios,
+                R.layout.widget_scenarios, 300, 260, 700, 700);
+        // Слева над кнопкой таск-менеджера (46,658): не перекрывает ни её,
+        // ни штатный блок рекомендаций, ни часы.
+        add(WidgetsCommon.SIZE_PROFILES, R.string.widget_name_profiles,
+                R.layout.widget_profiles, 300, 260, 40, 296);
         add(WidgetsCommon.SIZE_WIPERS, R.string.widget_name_wipers,
                 R.layout.widget_wipers, 127, 91, 650, 420);
         add(WidgetsCommon.SIZE_POWER_OFF, R.string.widget_name_power_off,

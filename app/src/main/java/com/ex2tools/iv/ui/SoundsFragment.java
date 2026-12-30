@@ -25,6 +25,7 @@ import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.LinearLayout;
+import android.widget.SeekBar;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -34,10 +35,13 @@ import androidx.core.content.ContextCompat;
 import androidx.fragment.app.Fragment;
 
 import com.ex2tools.iv.LogStore;
+import com.ex2tools.iv.Prefs;
 import com.ex2tools.iv.R;
 import com.ex2tools.iv.apps.ApkPickerDialog;
 import com.ex2tools.iv.car.CarProps;
 import com.ex2tools.iv.car.Telemetry;
+import com.ex2tools.iv.engine.EngineSoundService;
+import com.ex2tools.iv.engine.EngineSynth;
 
 import java.io.File;
 import java.io.FileInputStream;
@@ -77,6 +81,22 @@ public final class SoundsFragment extends Fragment {
     private boolean binding;
     private boolean loading;
     private String selectedPath;
+
+    // --- Engine Sound ---
+    private FlymeSwitchRow engineSwitch;
+    private TextView engineStatus;
+    private TextView engineProfile;
+    private SeekBar engineVolume;
+    private TextView engineVolumeValue;
+    private boolean engineBinding;
+    private final Runnable engineTick = new Runnable() {
+        @Override
+        public void run() {
+            if (!isAdded()) return;
+            refreshEngineUi();
+            handler.postDelayed(this, 1000L);
+        }
+    };
 
     private static final class Sound {
         final String name;
@@ -131,7 +151,72 @@ public final class SoundsFragment extends Fragment {
         view.findViewById(R.id.soundsAdd).setOnClickListener(v -> pickWav());
         view.findViewById(R.id.soundsRestore).setOnClickListener(v -> restoreFactory());
 
+        setupEngineSound(view);
         loadSounds();
+    }
+
+    private void setupEngineSound(View view) {
+        final Context c = requireContext();
+        engineSwitch = view.findViewById(R.id.engineSoundSwitch);
+        engineStatus = view.findViewById(R.id.engineSoundStatus);
+        engineProfile = view.findViewById(R.id.engineSoundProfile);
+        engineVolume = view.findViewById(R.id.engineSoundVolume);
+        engineVolumeValue = view.findViewById(R.id.engineSoundVolumeValue);
+
+        engineSwitch.setOnCheckedChangeListener((b, checked) -> {
+            if (engineBinding) return;
+            Prefs.setEngineSoundEnabled(c, checked);
+            EngineSoundService.sync(c);
+            refreshEngineUi();
+        });
+        engineProfile.setOnClickListener(v -> {
+            final String[] items = new String[EngineSynth.PROFILE_COUNT];
+            for (int i = 0; i < items.length; i++) items[i] = EngineSynth.profileName(i);
+            new FlymeDialogBuilder(c)
+                    .setTitle(R.string.engine_sound_pick_profile)
+                    .setSingleChoiceItems(items, Prefs.engineSoundProfile(c),
+                            (dialog, which) -> {
+                                Prefs.setEngineSoundProfile(c, which);
+                                EngineSoundService.sync(c);
+                                dialog.dismiss();
+                                refreshEngineUi();
+                            })
+                    .setNegativeButton(R.string.cancel, null)
+                    .show();
+        });
+        engineVolume.setProgress(Prefs.engineSoundVolume(c));
+        engineVolume.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override
+            public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
+                if (!fromUser) return;
+                Prefs.setEngineSoundVolume(c, progress);
+                refreshEngineUi();
+            }
+
+            @Override
+            public void onStartTrackingTouch(SeekBar seekBar) {
+            }
+
+            @Override
+            public void onStopTrackingTouch(SeekBar seekBar) {
+                EngineSoundService.sync(c);
+            }
+        });
+        refreshEngineUi();
+    }
+
+    private void refreshEngineUi() {
+        if (!isAdded() || engineSwitch == null) return;
+        Context c = requireContext();
+        boolean enabled = Prefs.engineSoundEnabled(c);
+        engineBinding = true;
+        engineSwitch.setChecked(enabled);
+        engineBinding = false;
+        engineProfile.setText(getString(R.string.engine_sound_profile_fmt,
+                EngineSynth.profileName(Prefs.engineSoundProfile(c))));
+        engineVolumeValue.setText(getString(R.string.engine_sound_percent,
+                Prefs.engineSoundVolume(c)));
+        engineStatus.setText(EngineSoundService.statusLine(c));
     }
 
     private void loadSounds() {
@@ -765,16 +850,21 @@ public final class SoundsFragment extends Fragment {
     public void onResume() {
         super.onResume();
         if (!loading) refreshLists();
+        refreshEngineUi();
+        handler.removeCallbacks(engineTick);
+        handler.post(engineTick);
     }
 
     @Override
     public void onPause() {
+        handler.removeCallbacks(engineTick);
         stopPreview();
         super.onPause();
     }
 
     @Override
     public void onDestroyView() {
+        handler.removeCallbacks(engineTick);
         stopPreview();
         super.onDestroyView();
     }

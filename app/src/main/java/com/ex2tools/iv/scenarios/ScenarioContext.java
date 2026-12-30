@@ -12,7 +12,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 public final class ScenarioContext {
 
     private static final int MAX_STEPS = 600;
-    private static final long MAX_RUN_MS = 10 * 60 * 1000L;
+    private static final long MAX_RUN_MS = 24 * 60 * 60 * 1000L;
 
     public final JSONObject triggerData;
     private final Map<String, String> locals = new LinkedHashMap<>();

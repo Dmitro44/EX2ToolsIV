@@ -31,12 +31,17 @@ import com.ex2tools.iv.R;
 import com.ex2tools.iv.car.RangeModel;
 import com.ex2tools.iv.lock.LockActivity;
 import com.ex2tools.iv.media.MediaSessionWatcher;
+import com.ex2tools.iv.profiles.ProfileStore;
+import com.ex2tools.iv.scenarios.ScenarioStore;
 import com.ex2tools.iv.state.VehicleState;
 
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
@@ -57,6 +62,7 @@ public final class OverlayWidgetService extends Service {
     private final List<OverlaySpec> specs = new ArrayList<>();
     public static volatile boolean running;
     private static volatile OverlayWidgetService instance;
+    private static volatile boolean screenCleanHidden;
     private WindowManager windowManager;
     private volatile boolean destroyed;
     private int tilePitch;
@@ -64,6 +70,7 @@ public final class OverlayWidgetService extends Service {
     private volatile boolean stateDirty = true;
     private long lastRangeSample;
     private long lastClockMinute = -1L;
+    private long lastScenarioSecond = -1L;
     private boolean mediaWatcherRequested;
 
     private final VehicleState.Listener stateListener = this::onVehicleStateChanged;
@@ -83,6 +90,8 @@ public final class OverlayWidgetService extends Service {
                     || WidgetsCommon.SIZE_WIPERS.equals(key)
                     || WidgetsCommon.SIZE_WINDSHIELD_HEAT.equals(key)
                     || WidgetsCommon.SIZE_WHEEL_HEAT.equals(key)
+                    || WidgetsCommon.SIZE_SEAT_PASSENGER.equals(key)
+                    || WidgetsCommon.SIZE_PARKING_COMFORT.equals(key)
                     || WidgetsCommon.SIZE_RECIRC.equals(key)) {
                 update(spec);
             }
@@ -95,6 +104,15 @@ public final class OverlayWidgetService extends Service {
     private volatile float speedTrip;
     private volatile long speedTripAt;
 
+    // Всплывающие окна лаунчера (Bluetooth/Wi-Fi и т.п.) — PopupWindow с типом
+    // SEARCH_BAR: они выше по фокусу, но наши TYPE_APPLICATION_OVERLAY (2038)
+    // рисуются над ними. Пока фокус не на LauncherActivity — спрячем оверлеи.
+    private static final long POPUP_CHECK_MS = 500L;
+    private volatile boolean launcherPopupOpen;
+    private volatile long launcherPopupCheckedAt;
+    private final AtomicBoolean popupCheckBusy = new AtomicBoolean();
+    private boolean popupLogged;
+
 
     private final Runnable poll = new Runnable() {
         @Override
@@ -103,6 +121,13 @@ public final class OverlayWidgetService extends Service {
             WidgetModes.refreshAuto(OverlayWidgetService.this);
             if (!Settings.canDrawOverlays(OverlayWidgetService.this)) {
                 stopSelf();
+                return;
+            }
+            if (screenCleanHidden) {
+                for (OverlaySpec spec : specs) {
+                    if (spec.view != null) spec.view.setVisibility(View.GONE);
+                }
+                handler.postDelayed(this, POLL_MS);
                 return;
             }
             long now = System.currentTimeMillis();
@@ -114,6 +139,9 @@ public final class OverlayWidgetService extends Service {
             long clockMinute = now / 60_000L;
             boolean clockTick = clockMinute != lastClockMinute;
             lastClockMinute = clockMinute;
+            long scenarioSecond = now / 1000L;
+            boolean scenarioTick = scenarioSecond != lastScenarioSecond;
+            lastScenarioSecond = scenarioSecond;
             syncMediaWatcher(Prefs.overlayEnabled(OverlayWidgetService.this,
                     WidgetsCommon.SIZE_PLAYER));
             int themeSignature = themeSignature();
@@ -128,6 +156,12 @@ public final class OverlayWidgetService extends Service {
             }
             lastThemeSignature = themeSignature;
             ForegroundState state = foregroundState();
+            maybeCheckLauncherPopup(state.launcher);
+            if (launcherPopupOpen != popupLogged) {
+                popupLogged = launcherPopupOpen;
+                LogStore.add(OverlayWidgetService.this, "overlay: launcher popup "
+                        + (launcherPopupOpen ? "open, widgets hidden" : "closed"));
+            }
             boolean lockScreen = LockActivity.isInForeground();
             boolean anyEnabled = false;
             boolean render = stateDirty;
@@ -135,14 +169,16 @@ public final class OverlayWidgetService extends Service {
             boolean pinnedHidden = Prefs.overlayPinnedHidden(OverlayWidgetService.this);
             for (OverlaySpec spec : specs) {
                 boolean enabled = Prefs.overlayEnabled(OverlayWidgetService.this, spec.key);
-                boolean active = enabled
-                        && !(WidgetsCommon.SIZE_CLIMATE.equals(spec.key)
-                        && !Prefs.climateEnabled(OverlayWidgetService.this));
+                // Виджет «Климат-контроль» живёт по своему тумблеру overlay:
+                // он показывает температуру салона и управляет климатом вручную
+                // и при выключенном автоклимате.
+                boolean active = enabled;
                 anyEnabled |= active;
                 boolean apps = WidgetsCommon.SIZE_APPS.equals(spec.key);
                 boolean pinned = Prefs.overlayPinned(OverlayWidgetService.this, spec.key);
                 boolean visible = (pinned || state.launcher)
                         && !(pinnedHidden && pinned)
+                        && !launcherPopupOpen
                         && (!state.appList || pinned && (apps || WidgetsCommon.SIZE_REAL_RANGE.equals(spec.key)))
                         && (!apps || AppsOverlay.hasVisible(OverlayWidgetService.this));
                 if (lockScreen && WidgetsCommon.SIZE_SPEED.equals(spec.key)) {
@@ -168,6 +204,10 @@ public final class OverlayWidgetService extends Service {
                     }
                     // Retry climate reads even if the ECU emitted no event during boot.
                     if (render || created || WidgetsCommon.SIZE_TEMP.equals(spec.key)
+                            || WidgetsCommon.SIZE_MUTE.equals(spec.key)
+                            || WidgetsCommon.SIZE_VOLUME.equals(spec.key)
+                            || (scenarioTick && (WidgetsCommon.SIZE_SCENARIOS.equals(spec.key)
+                            || WidgetsCommon.SIZE_PROFILES.equals(spec.key)))
                             || (rangeSampled && WidgetsCommon.SIZE_REAL_RANGE.equals(spec.key))
                             || (clockTick && (WidgetsCommon.SIZE_CLOCK.equals(spec.key)
                             || WidgetsCommon.SIZE_CLOCK_LARGE.equals(spec.key)))) {
@@ -271,7 +311,6 @@ public final class OverlayWidgetService extends Service {
     public static boolean hasEnabled(Context c) {
         for (String key : OverlaySpec.keys()) {
             if (!Prefs.overlayEnabled(c, key)) continue;
-            if (WidgetsCommon.SIZE_CLIMATE.equals(key) && !Prefs.climateEnabled(c)) continue;
             return true;
         }
         return false;
@@ -289,6 +328,9 @@ public final class OverlayWidgetService extends Service {
             specs.add(new OverlaySpec(key));
         }
         tilePitch = resolveTilePitch();
+        // Keep the shared action/widget service alive while floating widgets exist
+        // so taps are handled without cold-starting a foreground service.
+        WidgetUpdateService.sync(this);
         WidgetsCommon.subscribeAll(this);
         VehicleState.get().addListener(stateListener);
         handler.post(poll);
@@ -391,6 +433,33 @@ public final class OverlayWidgetService extends Service {
             if (WidgetsCommon.SIZE_PLAYER.equals(spec.key)) {
                 height = Math.max(1, Math.round(height * 0.85f));
             }
+            spec.scale = scale;
+            if (WidgetsCommon.SIZE_PROFILES.equals(spec.key)) {
+                // Высота виджета «Профили» — по фактическому числу профилей,
+                // без пустого места (см. profilesOverlayHeight).
+                height = Math.min(maxHeight, profilesOverlayHeight(scale));
+            } else if (WidgetsCommon.SIZE_SCENARIOS.equals(spec.key)) {
+                // Высота виджета «Сценарии» — по числу сценариев, как у «Профилей».
+                height = Math.min(maxHeight, scenariosOverlayHeight(scale));
+            } else if (WidgetsCommon.SIZE_CLIMATE.equals(spec.key)
+                    && Prefs.overlayCells(this, spec.key) == Prefs.OverlayCells.DEFAULT) {
+                // «Климат-контроль» — по высоте содержимого, без пустых полос
+                // сверху и снизу (см. climateOverlayHeight).
+                height = Math.min(maxHeight, climateOverlayHeight(scale));
+            }
+            if (Prefs.climateFitSizes(this)) {
+                boolean isTemp = WidgetsCommon.SIZE_TEMP.equals(spec.key);
+                boolean isHeat = WidgetsCommon.SIZE_HEATING.equals(spec.key);
+                if (isTemp || isHeat) {
+                    // «Подогнать размеры климата» (из форка): температура 420dp,
+                    // обогревы 420×240dp при текущем проценте размера.
+                    float d = getResources().getDisplayMetrics().density;
+                    width = Math.min(maxWidth, Math.round(420f * d * Math.max(0.5f, scale)));
+                    if (isHeat) {
+                        height = Math.min(maxHeight, Math.round(240f * d * Math.max(0.5f, scale)));
+                    }
+                }
+            }
 
             int gridInset = placement == Prefs.OverlayPlacement.GRID
                     ? Math.min(dp(GRID_INSET_DP), (Math.min(width, height) - 1) / 2) : 0;
@@ -419,7 +488,10 @@ public final class OverlayWidgetService extends Service {
             lp.x = Prefs.overlayX(this, spec.key, spec.defaultX);
             lp.y = Prefs.overlayY(this, spec.key, spec.defaultY);
             if (glass || vertical || apps || largeSpeed || WidgetsCommon.SIZE_REAL_RANGE.equals(spec.key)
-                    || WidgetsCommon.SIZE_CPU.equals(spec.key)) {
+                    || WidgetsCommon.SIZE_CPU.equals(spec.key)
+                    || WidgetsCommon.SIZE_PROFILES.equals(spec.key)
+                    || WidgetsCommon.SIZE_SCENARIOS.equals(spec.key)
+                    || WidgetsCommon.SIZE_CLIMATE.equals(spec.key)) {
                 lp.x = Math.max(0, Math.min(metrics.widthPixels - width, lp.x));
                 lp.y = Math.max(0, Math.min(metrics.heightPixels - height, lp.y));
             }
@@ -430,6 +502,7 @@ public final class OverlayWidgetService extends Service {
 
             bindDrag(spec, container, content, lp);
             windowManager.addView(container, lp);
+            if (screenCleanHidden) container.setVisibility(View.GONE);
             spec.dragging = false;
             spec.view = container;
             spec.content = content;
@@ -509,7 +582,6 @@ public final class OverlayWidgetService extends Service {
         int pitch = Math.round(WidgetGrid.UNIT_DP * density() * WidgetGrid.scale(this));
         for (OverlaySpec spec : specs) {
             if (!Prefs.overlayEnabled(this, spec.key) || isFloatingRange(spec)) continue;
-            if (WidgetsCommon.SIZE_CLIMATE.equals(spec.key) && !Prefs.climateEnabled(this)) continue;
             Size size = tileSize(spec);
             pitch = Math.min(pitch, (maxWidth + gap) / (size.getWidth() / WidgetGrid.UNIT_DP));
             pitch = Math.min(pitch, (maxHeight + gap) / (size.getHeight() / WidgetGrid.UNIT_DP));
@@ -538,6 +610,55 @@ public final class OverlayWidgetService extends Service {
         lp.y = target.top;
     }
 
+    private void maybeCheckLauncherPopup(boolean launcher) {
+        if (!launcher) {
+            launcherPopupOpen = false;
+            return;
+        }
+        long now = SystemClock.elapsedRealtime();
+        if (now - launcherPopupCheckedAt < POPUP_CHECK_MS) return;
+        launcherPopupCheckedAt = now;
+        if (!popupCheckBusy.compareAndSet(false, true)) return;
+        telemetryIo.execute(() -> {
+            try {
+                launcherPopupOpen = isLauncherPopupOpen();
+            } catch (Throwable ignored) {
+            } finally {
+                popupCheckBusy.set(false);
+            }
+        });
+    }
+
+    /**
+     * Открыто ли поверх лаунчера его PopupWindow (Bluetooth, Wi-Fi и т.п.).
+     * У такого окна mCurrentFocus = PopupWindow вместо LauncherActivity,
+     * хотя foreground-activity остаётся лаунчер.
+     */
+    private static boolean isLauncherPopupOpen() {
+        Process p = null;
+        try {
+            p = new ProcessBuilder("/system/bin/sh", "-c",
+                    "dumpsys window windows | grep -m1 mCurrentFocus")
+                    .redirectErrorStream(true).start();
+            if (!p.waitFor(1500L, TimeUnit.MILLISECONDS)) return false;
+            try (BufferedReader r = new BufferedReader(
+                    new InputStreamReader(p.getInputStream()))) {
+                String line = r.readLine();
+                if (line == null || line.isEmpty()) return false;
+                return !line.contains("com.flyme.auto.launcher/");
+            }
+        } catch (Throwable t) {
+            return false;
+        } finally {
+            if (p != null) {
+                try {
+                    p.destroy();
+                } catch (Throwable ignored) {
+                }
+            }
+        }
+    }
+
     private void requestCpuSample(OverlaySpec spec) {
         long now = SystemClock.elapsedRealtime();
         if (now - lastCpuSampleAt < CpuTelemetry.SAMPLE_MS || !cpuBusy.compareAndSet(false, true)) return;
@@ -562,10 +683,92 @@ public final class OverlayWidgetService extends Service {
             } else {
                 int contentWidth = spec.params.width - spec.view.getPaddingLeft() - spec.view.getPaddingRight();
                 OverlayWidgetViews.update(spec.content, spec.key, contentWidth);
+                if (WidgetsCommon.SIZE_PROFILES.equals(spec.key)) {
+                    resizeProfiles(spec);
+                } else if (WidgetsCommon.SIZE_SCENARIOS.equals(spec.key)) {
+                    resizeScenarios(spec);
+                }
             }
             spec.view.setAlpha(1f);
         } catch (Throwable t) {
             LogStore.add(this, "overlay update " + spec.key + " failed: " + t);
+        }
+    }
+
+    /**
+     * Высота окна виджета «Профили»: 10dp инсетов сверху/снизу, заголовок (если
+     * включены подписи), строки по 34dp + 3dp отступа (последняя без отступа).
+     * Пустой список — одна строка «нет профилей».
+     */
+    private int profilesOverlayHeight(float scale) {
+        int count = ProfileStore.forWidget(this).size();
+        float dp = 20f;
+        if (Prefs.widgetTitles(this)) dp += 18f;
+        if (count <= 0) dp += 27f;
+        else dp += count * 37f - 3f;
+        dp += 2f;
+        float density = getResources().getDisplayMetrics().density;
+        return Math.max(1, Math.round(dp * density * Math.max(0.5f, scale)));
+    }
+
+    /**
+     * Высота окна виджета «Сценарии» по числу сценариев (как у «Профилей»):
+     * вертикальные отступы 12+12dp, заголовок WgTitle (если включены подписи),
+     * контейнер с marginTop 8dp и строки 40dp + 4dp отступа (последний отступ
+     * не учитываем) либо пустая строка «нет сценариев» (10dp + ~16dp).
+     */
+    private int scenariosOverlayHeight(float scale) {
+        int count = ScenarioStore.load(this).size();
+        float dp = 24f;
+        if (Prefs.widgetTitles(this)) dp += 20f;
+        if (count <= 0) dp += 10f + 16f;
+        else dp += 8f + count * 44f - 4f;
+        dp += 2f;
+        float density = getResources().getDisplayMetrics().density;
+        return Math.max(1, Math.round(dp * density * Math.max(0.5f, scale)));
+    }
+
+    /**
+     * Высота окна оверлея «Климат-контроль» по содержимому: верх/низ по 12dp,
+     * левая колонка (12sp + 2dp + 38sp + 2dp + 14sp ≈ 79dp) и 6dp запаса.
+     * Раньше виджет занимал ячейку 3×2 (288dp по высоте) с пустыми полосами.
+     */
+    private int climateOverlayHeight(float scale) {
+        // Контент: у outline-стиля (Flyme) отступы между строками 10dp вместо 2/6dp.
+        float content = WidgetAppearance.flyme(this) ? 93f : 81f;
+        float dp = 24f + content + 4f;
+        float density = getResources().getDisplayMetrics().density;
+        return Math.max(1, Math.round(dp * density * Math.max(0.5f, scale)));
+    }
+
+    private void resizeProfiles(OverlaySpec spec) {
+        if (spec.params == null || spec.view == null) return;
+        DisplayMetrics metrics = getResources().getDisplayMetrics();
+        int maxHeight = Math.max(1, metrics.heightPixels - dp(16));
+        int desired = Math.min(maxHeight, profilesOverlayHeight(spec.scale));
+        if (desired <= 0 || desired == spec.params.height) return;
+        spec.params.height = desired;
+        spec.params.y = Math.max(0, Math.min(metrics.heightPixels - desired, spec.params.y));
+        try {
+            windowManager.updateViewLayout(spec.view, spec.params);
+        } catch (Throwable t) {
+            LogStore.add(this, "profiles resize failed: " + t);
+        }
+    }
+
+    /** Пересчёт высоты виджета «Сценарии» при изменении числа сценариев. */
+    private void resizeScenarios(OverlaySpec spec) {
+        if (spec.params == null || spec.view == null) return;
+        DisplayMetrics metrics = getResources().getDisplayMetrics();
+        int maxHeight = Math.max(1, metrics.heightPixels - dp(16));
+        int desired = Math.min(maxHeight, scenariosOverlayHeight(spec.scale));
+        if (desired <= 0 || desired == spec.params.height) return;
+        spec.params.height = desired;
+        spec.params.y = Math.max(0, Math.min(metrics.heightPixels - desired, spec.params.y));
+        try {
+            windowManager.updateViewLayout(spec.view, spec.params);
+        } catch (Throwable t) {
+            LogStore.add(this, "scenarios resize failed: " + t);
         }
     }
 
@@ -608,6 +811,8 @@ public final class OverlayWidgetService extends Service {
             case WidgetsCommon.SIZE_WIPERS -> content.findViewById(R.id.chip_wipers);
             case WidgetsCommon.SIZE_RECIRC -> content.findViewById(R.id.chip_recirc);
             case WidgetsCommon.SIZE_WHEEL_HEAT -> content.findViewById(R.id.chip_wheel_heat);
+            case WidgetsCommon.SIZE_SEAT_PASSENGER -> content.findViewById(R.id.chip_seat_passenger_heat);
+            case WidgetsCommon.SIZE_PARKING_COMFORT -> content.findViewById(R.id.chip_parking_comfort);
             case WidgetsCommon.SIZE_WINDSHIELD_HEAT -> content.findViewById(R.id.chip_windshield_heat);
             case WidgetsCommon.SIZE_MUTE -> content.findViewById(R.id.chip_mute);
             default -> null;
@@ -692,7 +897,9 @@ public final class OverlayWidgetService extends Service {
         if (content != drag && (WidgetsCommon.SIZE_CPU.equals(spec.key)
                 || WidgetsCommon.SIZE_VOLUME.equals(spec.key)
                 || WidgetsCommon.SIZE_MUTE.equals(spec.key)
-                || WidgetsCommon.SIZE_PLAYER.equals(spec.key))) {
+                || WidgetsCommon.SIZE_PLAYER.equals(spec.key)
+                || WidgetsCommon.SIZE_SCENARIOS.equals(spec.key)
+                || WidgetsCommon.SIZE_PROFILES.equals(spec.key))) {
             content.setOnTouchListener(listener);
         }
         if (button != null && button != drag) button.setOnTouchListener(listener);
@@ -750,6 +957,25 @@ public final class OverlayWidgetService extends Service {
     }
 
     /** Попросить оверлеи перерисоваться сразу после действия виджета. */
+    /** Temporarily hide overlay widgets while the screen-clean activity is running. */
+    public static void setScreenCleanHidden(boolean hidden) {
+        screenCleanHidden = hidden;
+        OverlayWidgetService service = instance;
+        if (service == null) return;
+        service.applyScreenCleanHidden();
+        service.handler.removeCallbacks(service.poll);
+        service.handler.post(service.poll);
+    }
+
+    private void applyScreenCleanHidden() {
+        for (OverlaySpec spec : specs) {
+            if (spec.view != null) {
+                spec.view.setVisibility(screenCleanHidden ? View.GONE : View.VISIBLE);
+            }
+        }
+        stateDirty = true;
+    }
+
     public static void requestUpdate(Context c) {
         OverlayWidgetService service = instance;
         if (service == null) return;
@@ -759,7 +985,8 @@ public final class OverlayWidgetService extends Service {
     }
 
     private void syncMediaWatcher(boolean enabled) {
-        if (enabled == mediaWatcherRequested) return;
+        if (enabled == mediaWatcherRequested
+                && (!enabled || MediaSessionWatcher.isStarted())) return;
         mediaWatcherRequested = enabled;
         if (enabled) {
             MediaSessionWatcher.start(this, this::onMediaChanged);
@@ -782,7 +1009,9 @@ public final class OverlayWidgetService extends Service {
             startActivity(new android.content.Intent(this,
                     com.ex2tools.iv.lock.LockActivity.class)
                     .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK
-                            | android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP));
+                            | android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP
+                            | android.content.Intent.FLAG_ACTIVITY_REORDER_TO_FRONT
+                            | android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP));
         } catch (Throwable t) {
             LogStore.add(this, "lock widget open failed: " + t);
         }
@@ -854,6 +1083,7 @@ public final class OverlayWidgetService extends Service {
         View content;
         SpeedOverlayView speedView;
         WindowManager.LayoutParams params;
+        float scale = 1f;
 
         OverlaySpec(String key) {
             this.key = key;
@@ -886,12 +1116,16 @@ public final class OverlayWidgetService extends Service {
                     WidgetsCommon.SIZE_HEATING,
                     WidgetsCommon.SIZE_WINDSHIELD_HEAT,
                     WidgetsCommon.SIZE_WHEEL_HEAT,
+                    WidgetsCommon.SIZE_SEAT_PASSENGER,
+                    WidgetsCommon.SIZE_PARKING_COMFORT,
                     WidgetsCommon.SIZE_BATTERY_RANGE,
                     WidgetsCommon.SIZE_REAL_RANGE,
                     WidgetsCommon.SIZE_CPU,
                     WidgetsCommon.SIZE_VOLUME,
                     WidgetsCommon.SIZE_MUTE,
                     WidgetsCommon.SIZE_PLAYER,
+                    WidgetsCommon.SIZE_SCENARIOS,
+                    WidgetsCommon.SIZE_PROFILES,
                     WidgetsCommon.SIZE_WIPERS,
                     WidgetsCommon.SIZE_POWER_OFF,
                     WidgetsCommon.SIZE_LOCK,

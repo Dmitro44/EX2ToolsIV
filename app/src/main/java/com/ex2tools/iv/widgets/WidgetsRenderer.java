@@ -6,10 +6,13 @@ import android.content.Intent;
 import android.view.View;
 import android.widget.RemoteViews;
 
-import com.ex2tools.iv.R;
 import com.ex2tools.iv.Prefs;
+import com.ex2tools.iv.R;
 import com.ex2tools.iv.car.CarProps;
 import com.ex2tools.iv.lock.LockActivity;
+import com.ex2tools.iv.profiles.ProfileStore;
+
+import java.util.List;
 
 public final class WidgetsRenderer {
 
@@ -152,10 +155,18 @@ public final class WidgetsRenderer {
         int actualLayout = WidgetGrid.layout(c, layout);
         RemoteViews v = new RemoteViews(c.getPackageName(), actualLayout);
         bg(v, c);
+        boolean vertical = actualLayout == R.layout.widget_temperature_vertical
+                || actualLayout == R.layout.widget_glass_temperature_vertical;
         if (actualLayout == R.layout.widget_temperature) {
             titles(v, c, R.id.widget_title, R.id.tv_temp_label);
-        } else {
+        } else if (!vertical) {
             titles(v, c, R.id.widget_title);
+        }
+        if (vertical) {
+            // Compact vertical temperature shows only the value, the unit and
+            // the +/- controls; the old icon and caption do not fit in 1x3.
+            v.setViewVisibility(R.id.widget_title, View.GONE);
+            v.setViewVisibility(R.id.img_temp_title, View.GONE);
         }
         if (WidgetAppearance.usesGlass(c)) {
             ClimateWidgetIcons.forRemote(c, OverlayWidgetViews.themeContext(c), v)
@@ -363,6 +374,34 @@ public final class WidgetsRenderer {
         return views;
     }
 
+    static RemoteViews parkingComfort(Context widgetContext, Boolean active) {
+        Context c = OverlayWidgetViews.themeContext(widgetContext);
+        RemoteViews views = new RemoteViews(c.getPackageName(), R.layout.widget_parking_comfort);
+        bg(views, c);
+        ClimateWidgetIcons icons = ClimateWidgetIcons.forRemote(widgetContext, c, views);
+        standaloneToggle(views, c, icons, R.id.chip_parking_comfort, R.id.txt_parking_comfort,
+                Boolean.TRUE.equals(active), false,
+                c.getString(R.string.widget_name_parking_comfort));
+        click(views, c, R.id.chip_parking_comfort, WidgetsCommon.PARKING_COMFORT_TOGGLE);
+        return views;
+    }
+
+    static RemoteViews seatPassenger(Context widgetContext, Integer level) {
+        Context c = OverlayWidgetViews.themeContext(widgetContext);
+        RemoteViews views = new RemoteViews(c.getPackageName(),
+                R.layout.widget_seat_passenger_heat);
+        bg(views, c);
+        ClimateWidgetIcons icons = ClimateWidgetIcons.forRemote(widgetContext, c, views);
+        icons.seatPassenger(level);
+        boolean active = level != null && level > 0;
+        String label = c.getString(R.string.wg_heat_seat_passenger)
+                + (level == null ? " -" : " " + level);
+        standaloneToggle(views, c, icons, R.id.chip_seat_passenger_heat,
+                R.id.txt_seat_passenger_heat, active, false, label);
+        click(views, c, R.id.chip_seat_passenger_heat, WidgetsCommon.SEAT_PASSENGER_CYCLE);
+        return views;
+    }
+
     static RemoteViews windshieldHeat(Context widgetContext, Boolean state) {
         Context c = OverlayWidgetViews.themeContext(widgetContext);
         RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.widget_windshield_heat);
@@ -495,6 +534,47 @@ public final class WidgetsRenderer {
         return views;
     }
 
+    static RemoteViews profiles(Context c) {
+        RemoteViews views = new RemoteViews(c.getPackageName(), R.layout.widget_profiles);
+        bg(views, c);
+        titles(views, c, R.id.widget_title);
+        Context theme = OverlayWidgetViews.themeContext(c);
+        int primary = theme.getColor(R.color.wg_text);
+        int secondary = theme.getColor(R.color.wg_text2);
+        views.setTextColor(R.id.widget_title, secondary);
+        views.setTextColor(R.id.profiles_widget_empty, secondary);
+        views.removeAllViews(R.id.profiles_container);
+        List<ProfileStore.Profile> profiles = ProfileStore.forWidget(c);
+        String activeId = ProfileStore.activeId(c);
+        if (profiles.isEmpty()) {
+            views.setViewVisibility(R.id.profiles_widget_empty, View.VISIBLE);
+            return views;
+        }
+        views.setViewVisibility(R.id.profiles_widget_empty, View.GONE);
+        boolean transparent = Prefs.widgetBgOpacity(c) < 10;
+        for (ProfileStore.Profile profile : profiles) {
+            boolean active = profile.id.equals(activeId);
+            RemoteViews row = new RemoteViews(c.getPackageName(), R.layout.item_profile_widget);
+            row.setTextViewText(R.id.profileWidgetName, profile.name);
+            row.setTextViewText(R.id.profileWidgetState,
+                    c.getString(active ? R.string.profiles_widget_active
+                            : R.string.profiles_widget_switch));
+            row.setTextColor(R.id.profileWidgetName, primary);
+            row.setTextColor(R.id.profileWidgetState,
+                    active ? theme.getColor(R.color.wg_blue_light) : secondary);
+            row.setInt(R.id.profileWidgetRow, "setBackgroundResource",
+                    WidgetAppearance.chipBackground(c, transparent, active,
+                            WidgetAppearance.ACCENT_BLUE));
+            String action = WidgetsCommon.PROFILE_APPLY_PREFIX + profile.id;
+            Intent intent = new Intent(c, WidgetUpdateService.class).setAction(action);
+            PendingIntent pi = PendingIntent.getService(c, action.hashCode(), intent,
+                    PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+            row.setOnClickPendingIntent(R.id.profileWidgetRow, pi);
+            views.addView(R.id.profiles_container, row);
+        }
+        return views;
+    }
+
     static String cpuValue(Context c, int format, Integer value) {
         return value == null ? c.getString(R.string.widget_cpu_unavailable) : c.getString(format, value);
     }
@@ -527,9 +607,10 @@ public final class WidgetsRenderer {
         bg(v, c);
         Context theme = OverlayWidgetViews.themeContext(c);
         boolean transparent = Prefs.widgetBgOpacity(c) < 10;
-        v.setInt(R.id.chip_mute, "setBackgroundResource",
-                WidgetAppearance.chipBackground(theme, transparent, muted,
-                        WidgetAppearance.ACCENT_RED));
+        ClimateWidgetIcons icons = ClimateWidgetIcons.forRemote(c, theme, v);
+        v.setInt(R.id.chip_mute, "setBackgroundResource", 0);
+        v.setInt(R.id.widget_button_bg_layer, "setBackgroundResource",
+                icons.muteButtonBackground(muted, transparent));
         v.setInt(R.id.img_mute, "setImageResource", muted
                 ? R.drawable.ic_widget_volume_mute : R.drawable.ic_widget_volume);
         v.setInt(R.id.img_mute, "setColorFilter", theme.getColor(R.color.wg_text));

@@ -473,6 +473,11 @@ public final class EcarxMediaCenterClient {
                 if (reply != null) reply.writeNoException();
             } catch (Throwable ignored) {
             }
+            try {
+                Handler w = worker;
+                if (w != null && started) w.post(EcarxMediaCenterClient::refreshOnce);
+            } catch (Throwable ignored) {
+            }
             return true;
         }
     };
@@ -500,13 +505,18 @@ public final class EcarxMediaCenterClient {
         public void run() {
             Handler w = worker;
             if (w == null || !started) return;
-            if (centerBinder == null) {
-                bindOpenApi();
-                if (!bindingOpenApi && centerBinder == null) bindEas();
-                if (!bindingOpenApi && !bindingEas && centerBinder == null) bind();
+            try {
+                if (centerBinder == null) {
+                    bindOpenApi();
+                    if (!bindingOpenApi && centerBinder == null) bindEas();
+                    if (!bindingOpenApi && !bindingEas && centerBinder == null) bind();
+                }
+                if (connected) refreshOnce();
+            } catch (Throwable t) {
+                log("poll failed " + t);
+            } finally {
+                w.postDelayed(this, POLL_MS);
             }
-            if (connected) refreshOnce();
-            w.postDelayed(this, POLL_MS);
         }
     };
 

@@ -15,13 +15,13 @@
         android:layout_height="match_parent"
         android:gravity="center_horizontal"
         android:orientation="vertical"
-        android:padding="12dp">
+        android:padding="10dp">
 
         <TextView
             android:id="@+id/btn_temp_plus"
             style="@style/WgClimateRoundButton"
-            android:layout_width="52dp"
-            android:layout_height="52dp"
+            android:layout_width="44dp"
+            android:layout_height="44dp"
             android:text="+" />
 
         <LinearLayout
@@ -35,7 +35,8 @@
                 android:id="@+id/img_temp_title"
                 style="@style/WgClimateIcon"
                 android:importantForAccessibility="no"
-                android:src="@drawable/wg_ic_temp" />
+                android:src="@drawable/wg_ic_temp"
+                android:visibility="gone" />
 
             <LinearLayout
                 android:layout_width="wrap_content"
@@ -49,6 +50,7 @@
                     style="@style/WgValue"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
+                    android:textSize="40sp"
                     android:text="—" />
 
                 <TextView
@@ -56,7 +58,7 @@
                     style="@style/WgUnit"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginBottom="6dp"
+                    android:layout_marginBottom="4dp"
                     android:layout_marginStart="2dp"
                     android:text="°C" />
             </LinearLayout>
@@ -77,14 +79,15 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="4dp"
-                android:text="ТЕМПЕРАТУРА" />
+                android:text="ТЕМПЕРАТУРА"
+                android:visibility="gone" />
         </LinearLayout>
 
         <TextView
             android:id="@+id/btn_temp_minus"
             style="@style/WgClimateRoundButton"
-            android:layout_width="52dp"
-            android:layout_height="52dp"
+            android:layout_width="44dp"
+            android:layout_height="44dp"
             android:text="−" />
     </LinearLayout>
 </FrameLayout>

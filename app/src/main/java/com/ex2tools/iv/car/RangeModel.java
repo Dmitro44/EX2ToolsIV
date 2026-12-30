@@ -114,6 +114,25 @@ public final class RangeModel {
         }
     }
 
+    /** Реальный расход по накопленной статистике, кВт·ч/100 км; NaN если данных мало. */
+    public static float consumptionKwhPer100Km(Context c) {
+        try {
+            float km;
+            float kwh;
+            synchronized (RangeModel.class) {
+                SharedPreferences p = prefs(c);
+                km = p.getFloat("km", 0f);
+                kwh = p.getFloat("kwh", 0f);
+            }
+            if (km < MIN_LEARN_KM || kwh < 0.05f) return Float.NaN;
+            float value = kwh / km * 100f;
+            if (value <= 0.5f || value > 100f) return Float.NaN;
+            return value;
+        } catch (Throwable t) {
+            return Float.NaN;
+        }
+    }
+
     public static synchronized void reset(Context c) {
         prefs(c).edit().clear().apply();
     }

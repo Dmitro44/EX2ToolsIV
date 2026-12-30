@@ -14,9 +14,9 @@ import android.media.AudioAttributes;
 import android.media.AudioFocusRequest;
 import android.media.AudioFormat;
 import android.media.AudioManager;
-import android.media.ToneGenerator;
 import android.media.AudioRecord;
 import android.media.MediaRecorder;
+import android.media.ToneGenerator;
 import android.media.audiofx.AutomaticGainControl;
 import android.media.audiofx.NoiseSuppressor;
 import android.os.Build;
@@ -34,15 +34,18 @@ import com.ex2tools.iv.Prefs;
 import com.ex2tools.iv.R;
 import com.ex2tools.iv.scenarios.ScenarioService;
 
+import org.json.JSONArray;
 import org.json.JSONObject;
-import org.vosk.Model;
-import org.vosk.Recognizer;
 
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
+/**
+ * Offline voice control on top of tinyasr (streaming + end-of-turn, context biasing).
+ * Two modes: WAKE listens for the wake phrase, COMMAND recognizes one utterance and runs it.
+ */
 public final class VoiceService extends Service {
 
     public static final String ACTION_TOGGLE = "com.ex2tools.iv.voice.TOGGLE";
@@ -55,6 +58,7 @@ public final class VoiceService extends Service {
     private static final String KEYSERVER_SERVICE = "com.flyme.auto.keyserver.service.AutoKeyService";
     private static final String KEYSERVER_BOOT_ACTION = "com.geely.action.BOOT_KET_SERVICE_APP";
 
+    private static final String ASR_LANG = "ru";
     private static final int SAMPLE_RATE = 16000;
     private static final int MODE_IDLE = 0;
     private static final int MODE_WAKE = 1;
@@ -83,8 +87,7 @@ public final class VoiceService extends Service {
     private final AtomicBoolean pendingCommand = new AtomicBoolean(false);
     private final StringBuilder pendingFinal = new StringBuilder();
 
-    private volatile Model model;
-    private volatile Recognizer recognizer;
+    private volatile long models;
     private volatile AudioRecord audioRecord;
     private volatile Thread recognitionThread;
     private volatile String activeKind;
@@ -218,8 +221,6 @@ public final class VoiceService extends Service {
             }
         } else if (ACTION_TOGGLE.equals(action)) {
             toggleListening();
-        } else if (ACTION_SYNC_WAKE.equals(action) || action == null) {
-            syncWakeListening();
         } else {
             syncWakeListening();
         }
@@ -246,9 +247,17 @@ public final class VoiceService extends Service {
         state = "unpacking";
         executor.execute(() -> {
             try {
+                long t0 = System.currentTimeMillis();
                 VoiceModel.ensure(this);
+                long t1 = System.currentTimeMillis();
                 state = "loading";
-                model = new Model(VoiceModel.dir(this).getAbsolutePath());
+                long loaded = TinyAsr.nativeLoadModels(
+                        VoiceModel.asrFile(this).getAbsolutePath(),
+                        VoiceModel.vadFile(this).getAbsolutePath());
+                models = loaded;
+                LogStore.add(this, "tinyasr loaded: version=" + TinyAsr.nativeVersion()
+                        + " chunkMs=" + TinyAsr.nativeChunkMs(loaded)
+                        + " unpackMs=" + (t1 - t0) + " loadMs=" + (System.currentTimeMillis() - t1));
                 ready = true;
                 state = "ready";
                 main.post(() -> {
@@ -268,7 +277,7 @@ public final class VoiceService extends Service {
 
     private void enterCommandMode(String initial) {
         if (!Prefs.voiceEnabled(this)) return;
-        if (!ready || model == null) {
+        if (!ready || models == 0) {
             pendingCommand.set(true);
             return;
         }
@@ -283,6 +292,7 @@ public final class VoiceService extends Service {
         pendingFinal.setLength(0);
         lastPartial = "";
         state = "command";
+        LogStore.add(this, "voice command mode");
         if (overlay != null) {
             overlay.show();
             overlay.setTitle(getString(R.string.voice_listening));
@@ -309,7 +319,7 @@ public final class VoiceService extends Service {
     }
 
     private void enterWakeMode() {
-        if (!Prefs.voiceEnabled(this) || !Prefs.voiceWake(this) || !ready || model == null) {
+        if (!Prefs.voiceEnabled(this) || !Prefs.voiceWake(this) || !ready || models == 0) {
             stopRecognition();
             return;
         }
@@ -341,6 +351,7 @@ public final class VoiceService extends Service {
         mode.set(MODE_IDLE);
         pendingFinal.setLength(0);
         lastPartial = "";
+        VoiceCalls.clearPending();
         if (overlay != null) overlay.hide();
         abandonAudioFocus();
         state = ready ? "ready" : "disabled";
@@ -350,6 +361,7 @@ public final class VoiceService extends Service {
         main.removeCallbacks(timeoutRunnable);
         pendingFinal.setLength(0);
         lastPartial = "";
+        VoiceCalls.clearPending();
         if (overlay != null) overlay.hide();
         if (Prefs.voiceEnabled(this) && Prefs.voiceWake(this) && ready) {
             enterWakeMode();
@@ -368,30 +380,32 @@ public final class VoiceService extends Service {
     }
 
     private void ensureRecognitionRunning() {
-        if (listening.get() || model == null || mode.get() == MODE_IDLE) return;
+        if (listening.get() || models == 0 || mode.get() == MODE_IDLE) return;
         listening.set(true);
         shouldRecord.set(true);
         restartRecognition.set(false);
         String kind = mode.get() == MODE_WAKE ? "wake" : "command";
         activeKind = kind;
-        Model localModel = model;
-        Thread thread = new Thread(() -> recognitionLoop(localModel, kind), "voice-asr");
+        long localModels = models;
+        Thread thread = new Thread(() -> recognitionLoop(localModels, kind), "voice-asr");
         recognitionThread = thread;
         thread.start();
     }
 
     private void afterRecognitionStopped() {
-        if (!running || mode.get() == MODE_IDLE || !ready || model == null) return;
+        if (!running || mode.get() == MODE_IDLE || !ready || models == 0) return;
         shouldRecord.set(true);
         ensureRecognitionRunning();
     }
 
-    private void recognitionLoop(Model localModel, String kind) {
-        Recognizer rec = null;
+    private void recognitionLoop(long localModels, String kind) {
         AudioRecord record = null;
+        long session = 0;
         boolean failed = false;
+        boolean sessionFinished = false;
+        boolean isWake = "wake".equals(kind);
+        AsrText acc = new AsrText();
         try {
-            rec = createRecognizer(localModel, kind);
             record = createAudioRecord();
             if (record == null) {
                 main.post(() -> {
@@ -401,17 +415,30 @@ public final class VoiceService extends Service {
                 return;
             }
             audioRecord = record;
-            recognizer = rec;
+            int big = 0;
+            try {
+                big = TinyAsr.nativePinBigCores();
+            } catch (Throwable ignored) {
+            }
+            try {
+                TinyAsr.nativeSetThreads(localModels, big > 0 ? big : 1);
+            } catch (Throwable ignored) {
+            }
+            if (big <= 0) big = 1;
+            session = TinyAsr.nativeCreateSession(localModels, ASR_LANG, 4, isWake);
+            if (session == 0) throw new IllegalStateException("tinyasr session not created");
+            applyBias(session, kind);
             record.startRecording();
             attachAudioEffects(record);
-            softAgcGain = "wake".equals(kind) ? 4.0f : 6.0f;
+            softAgcGain = isWake ? 4.0f : 6.0f;
 
             int min = AudioRecord.getMinBufferSize(SAMPLE_RATE,
                     AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT);
             int frame = min > 0 ? (min * 2) / 2 : 2048;
             if (frame < 2048) frame = 2048;
             short[] pcm = new short[frame];
-            int skip = "command".equals(kind) ? 4000 : 0;
+            float[] fbuf = new float[frame];
+            int skip = isWake ? 0 : 4000;
 
             while (shouldRecord.get() && !restartRecognition.get() && mode.get() != MODE_IDLE) {
                 int read;
@@ -436,26 +463,72 @@ public final class VoiceService extends Service {
                     continue;
                 }
                 applySoftAgc(pcm, read);
-                boolean finalResult;
+                for (int i = 0; i < read; i++) fbuf[i] = pcm[i] / 32768.0f;
+                String json;
                 try {
-                    finalResult = rec.acceptWaveForm(pcm, read);
+                    json = TinyAsr.nativePush(session, fbuf, read);
                 } catch (Throwable t) {
+                    LogStore.add(this, "voice push failed: " + t);
                     break;
                 }
-                if (finalResult) {
-                    String json = rec.getResult();
-                    main.post(() -> onAsrJson(json, true));
+                if (json == null || json.isEmpty()) continue;
+                Events ev = applyEvents(json, acc);
+                if (isWake) {
+                    String full = acc.full();
+                    if (!full.isEmpty() && VoiceCommands.isWakeText(full)) {
+                        LogStore.add(this, "voice wake: " + full);
+                        main.post(this::onWakeDetected);
+                        shouldRecord.set(false);
+                        break;
+                    }
+                    if (ev.eou) {
+                        // Sentence ended: run the full-context pass and check its final text too.
+                        String fin = null;
+                        try {
+                            fin = TinyAsr.nativeFinish(session);
+                        } catch (Throwable ignored) {
+                        }
+                        sessionFinished = true;
+                        if (fin != null && !fin.isEmpty()) applyEvents(fin, acc);
+                        String finalText = acc.full();
+                        if (!finalText.isEmpty() && VoiceCommands.isWakeText(finalText)) {
+                            LogStore.add(this, "voice wake final: " + finalText);
+                            main.post(this::onWakeDetected);
+                            shouldRecord.set(false);
+                            break;
+                        }
+                        if (!finalText.isEmpty()) {
+                            LogStore.add(this, "voice wake heard: " + finalText);
+                        }
+                        shouldRecord.set(false);
+                        break;
+                    }
                 } else {
-                    String json = rec.getPartialResult();
-                    main.post(() -> onAsrJson(json, false));
-                }
-            }
-
-            if (!failed && shouldRecord.get() && !restartRecognition.get() && mode.get() != MODE_IDLE) {
-                try {
-                    String json = rec.getFinalResult();
-                    main.post(() -> onAsrJson(json, true));
-                } catch (Throwable ignored) {
+                    if (ev.partialChanged) {
+                        String full = acc.full();
+                        if (!full.isEmpty()) {
+                            final String partial = full;
+                            main.post(() -> onPartialText(partial));
+                        }
+                    }
+                    if (ev.eou || acc.lastEou) {
+                        acc.lastEou = false;
+                        String fin = null;
+                        try {
+                            fin = TinyAsr.nativeFinish(session);
+                        } catch (Throwable ignored) {
+                        }
+                        sessionFinished = true;
+                        if (fin != null && !fin.isEmpty()) applyEvents(fin, acc);
+                        String text = acc.finalText();
+                        LogStore.add(this, "ASR final: " + text);
+                        shouldRecord.set(false);
+                        if (!text.trim().isEmpty()) {
+                            final String finalText = text.trim();
+                            main.post(() -> handleCommandFinal(finalText));
+                        }
+                        break;
+                    }
                 }
             }
         } catch (Throwable t) {
@@ -474,14 +547,13 @@ public final class VoiceService extends Service {
                 } catch (Throwable ignored) {
                 }
             }
-            if (rec != null) {
+            audioRecord = null;
+            if (session != 0) {
                 try {
-                    rec.close();
+                    TinyAsr.nativeFreeSession(session);
                 } catch (Throwable ignored) {
                 }
             }
-            audioRecord = null;
-            recognizer = null;
             listening.set(false);
             activeKind = null;
             if (failed) {
@@ -492,162 +564,48 @@ public final class VoiceService extends Service {
         }
     }
 
-    private Recognizer createRecognizer(Model localModel, String kind) throws Exception {
-        if ("wake".equals(kind)) {
-            return new Recognizer(localModel, SAMPLE_RATE, wakeGrammar());
-        }
+    private void applyBias(long session, String kind) {
         try {
-            String grammar = VoiceGrammar.build(this);
-            LogStore.add(this, "voice command grammar chars=" + grammar.length());
-            return new Recognizer(localModel, SAMPLE_RATE, grammar);
+            String[] bias = VoiceGrammar.bias(this, kind);
+            TinyAsr.nativeSetContext(session, bias[0], bias[1], bias[2], 1.5f);
         } catch (Throwable t) {
-            LogStore.add(this, "voice grammar failed: " + t);
-            try {
-                return new Recognizer(localModel, SAMPLE_RATE, VoiceGrammar.build(this, false));
-            } catch (Throwable t2) {
-                LogStore.add(this, "voice base grammar failed: " + t2);
-                return new Recognizer(localModel, SAMPLE_RATE);
-            }
+            LogStore.add(this, "voice bias failed: " + t);
         }
     }
 
-    private AudioRecord createAudioRecord() {
-        int min = AudioRecord.getMinBufferSize(SAMPLE_RATE,
-                AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT);
-        if (min <= 0) min = 4096;
-        int buffer = Math.max(min * 4, min);
-        int[] sources = {
-                MediaRecorder.AudioSource.VOICE_RECOGNITION,
-                MediaRecorder.AudioSource.VOICE_COMMUNICATION,
-                MediaRecorder.AudioSource.MIC,
-                MediaRecorder.AudioSource.DEFAULT
-        };
-        for (int source : sources) {
-            AudioRecord record = null;
-            try {
-                record = new AudioRecord(source, SAMPLE_RATE,
-                        AudioFormat.CHANNEL_IN_MONO,
-                        AudioFormat.ENCODING_PCM_16BIT, buffer);
-                if (record.getState() == AudioRecord.STATE_INITIALIZED) {
-                    LogStore.add(this, "voice audio source=" + source);
-                    return record;
-                }
-            } catch (Throwable t) {
-                LogStore.add(this, "voice audio source " + source + " failed: " + t);
-            }
-            if (record != null) {
-                try {
-                    record.release();
-                } catch (Throwable ignored) {
-                }
-            }
-        }
-        return null;
+    private void onWakeDetected() {
+        if (mode.get() != MODE_WAKE) return;
+        long now = System.currentTimeMillis();
+        if (now - lastWakeAtMs < WAKE_DEBOUNCE_MS) return;
+        lastWakeAtMs = now;
+        enterCommandMode(null);
     }
 
-    private void attachAudioEffects(AudioRecord record) {
-        releaseAudioEffects();
-        int session = record.getAudioSessionId();
-        if (session == 0) return;
-        if (NoiseSuppressor.isAvailable()) {
-            try {
-                noiseSuppressor = NoiseSuppressor.create(session);
-                if (noiseSuppressor != null) noiseSuppressor.setEnabled(true);
-            } catch (Throwable ignored) {
-            }
-        }
-        if (AutomaticGainControl.isAvailable()) {
-            try {
-                hardwareAgc = AutomaticGainControl.create(session);
-                if (hardwareAgc != null) hardwareAgc.setEnabled(true);
-            } catch (Throwable ignored) {
-            }
-        }
-        LogStore.add(this, "voice audiofx ns=" + (noiseSuppressor != null)
-                + " agc=" + (hardwareAgc != null));
-    }
-
-    private void releaseAudioEffects() {
-        if (noiseSuppressor != null) {
-            try {
-                noiseSuppressor.release();
-            } catch (Throwable ignored) {
-            }
-            noiseSuppressor = null;
-        }
-        if (hardwareAgc != null) {
-            try {
-                hardwareAgc.release();
-            } catch (Throwable ignored) {
-            }
-            hardwareAgc = null;
-        }
-    }
-
-    private double applySoftAgc(short[] data, int len) {
-        double sum = 0;
-        for (int i = 0; i < len; i++) {
-            double v = data[i];
-            sum += v * v;
-        }
-        double rms = Math.sqrt(sum / Math.max(1, len));
-        if (rms > NOISE_FLOOR_RMS) {
-            softAgcGain = (float) Math.max(1.0, Math.min(MAX_SOFT_GAIN, TARGET_RMS / rms)) * 0.18f
-                    + softAgcGain * 0.82f;
-        } else {
-            softAgcGain = Math.max(2.0f, softAgcGain * 0.98f);
-        }
-        if (softAgcGain > 1.02f) {
-            for (int i = 0; i < len; i++) {
-                int v = (int) (data[i] * softAgcGain);
-                if (v > 32767) v = 32767;
-                else if (v < -32768) v = -32768;
-                data[i] = (short) v;
-            }
-        }
-        return rms;
-    }
-
-    private void onAsrJson(String json, boolean finalResult) {
-        if (!running || mode.get() == MODE_IDLE) return;
-        String text = textOf(json, finalResult ? "text" : "partial");
-        if (text.isEmpty()) return;
-        int currentMode = mode.get();
-        if (currentMode == MODE_WAKE) {
-            if (finalResult) handleWakeText(text);
-            return;
-        }
-        if (currentMode != MODE_COMMAND) return;
-        if (finalResult) {
-            LogStore.add(this, "ASR final: " + text);
-        }
-        if (!finalResult) {
-            lastText = text;
-            lastPartial = text;
-            if (overlay != null) overlay.setText(overlayText(text));
-            resetTimeout();
-            return;
-        }
-        handleCommandFinal(text);
+    private void onPartialText(String text) {
+        if (mode.get() != MODE_COMMAND) return;
+        if (!running) return;
+        lastText = text;
+        lastPartial = text;
+        if (overlay != null) overlay.setText(overlayText(text));
+        resetTimeout();
     }
 
     private void handleCommandFinal(String text) {
         lastText = text;
-        if (text.equals("unk") || text.equals("[unk]")) {
-            resetTimeout();
-            return;
-        }
         broadcastVoiceText(text);
         if (pendingFinal.length() == 0) {
-            String candidate = text;
-            String partial = lastPartial;
-            if (partial != null && partial.length() > candidate.length()
-                    && partial.endsWith(candidate)) {
-                candidate = partial;
-            }
-            VoiceCommands.Result direct = VoiceCommands.execute(this, candidate);
+            VoiceCommands.Result direct = VoiceCommands.execute(this, text);
             if (direct.handled) {
                 finishWithReply(direct.reply);
+                return;
+            }
+            if (direct.prompt != null) {
+                lastText = direct.prompt;
+                lastPartial = "";
+                if (overlay != null) overlay.setText(direct.prompt);
+                Toast.makeText(getApplicationContext(), direct.prompt, Toast.LENGTH_LONG).show();
+                LogStore.add(this, "voice prompt: " + direct.prompt);
+                resetTimeout();
                 return;
             }
             appendPending(text);
@@ -672,6 +630,7 @@ public final class VoiceService extends Service {
     }
 
     private void finishWithReply(String reply) {
+        LogStore.add(this, "voice reply: " + reply);
         pendingFinal.setLength(0);
         lastPartial = "";
         if (overlay != null) overlay.setText(reply);
@@ -688,14 +647,6 @@ public final class VoiceService extends Service {
             sendBroadcast(intent);
         } catch (Throwable ignored) {
         }
-    }
-
-    private void handleWakeText(String text) {
-        if (!isWake(text)) return;
-        long now = System.currentTimeMillis();
-        if (now - lastWakeAtMs < WAKE_DEBOUNCE_MS) return;
-        lastWakeAtMs = now;
-        enterCommandMode(null);
     }
 
     private String overlayText(String partial) {
@@ -726,10 +677,12 @@ public final class VoiceService extends Service {
             VoiceCommands.Result result = VoiceCommands.execute(this, text);
             if (result.handled) {
                 handled = true;
+                LogStore.add(this, "voice reply: " + result.reply);
                 Toast.makeText(getApplicationContext(), result.reply, Toast.LENGTH_SHORT).show();
             }
         }
         if (!handled) {
+            LogStore.add(this, "voice timeout, no match: " + text);
             Toast.makeText(getApplicationContext(), R.string.voice_no_match, Toast.LENGTH_SHORT).show();
         }
         endCommandSession();
@@ -847,22 +800,101 @@ public final class VoiceService extends Service {
         }
     }
 
-    private static boolean isWake(String text) {
-        for (String phrase : VoiceCommands.WAKE) if (text.contains(phrase)) return true;
-        return false;
+    private AudioRecord createAudioRecord() {
+        int min = AudioRecord.getMinBufferSize(SAMPLE_RATE,
+                AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT);
+        if (min <= 0) min = 4096;
+        int buffer = Math.max(min * 4, min);
+        int[] sources = {
+                MediaRecorder.AudioSource.VOICE_RECOGNITION,
+                MediaRecorder.AudioSource.VOICE_COMMUNICATION,
+                MediaRecorder.AudioSource.MIC,
+                MediaRecorder.AudioSource.DEFAULT
+        };
+        for (int source : sources) {
+            AudioRecord record = null;
+            try {
+                record = new AudioRecord(source, SAMPLE_RATE,
+                        AudioFormat.CHANNEL_IN_MONO,
+                        AudioFormat.ENCODING_PCM_16BIT, buffer);
+                if (record.getState() == AudioRecord.STATE_INITIALIZED) {
+                    LogStore.add(this, "voice audio source=" + source);
+                    return record;
+                }
+            } catch (Throwable t) {
+                LogStore.add(this, "voice audio source " + source + " failed: " + t);
+            }
+            if (record != null) {
+                try {
+                    record.release();
+                } catch (Throwable ignored) {
+                }
+            }
+        }
+        return null;
     }
 
-    private static String textOf(String json, String key) {
-        try {
-            return new JSONObject(json).optString(key, "").toLowerCase(java.util.Locale.ROOT)
-                    .replace('ё', 'е').trim();
-        } catch (Throwable t) {
-            return "";
+    private void attachAudioEffects(AudioRecord record) {
+        releaseAudioEffects();
+        int session = record.getAudioSessionId();
+        if (session == 0) return;
+        if (NoiseSuppressor.isAvailable()) {
+            try {
+                noiseSuppressor = NoiseSuppressor.create(session);
+                if (noiseSuppressor != null) noiseSuppressor.setEnabled(true);
+            } catch (Throwable ignored) {
+            }
+        }
+        if (AutomaticGainControl.isAvailable()) {
+            try {
+                hardwareAgc = AutomaticGainControl.create(session);
+                if (hardwareAgc != null) hardwareAgc.setEnabled(true);
+            } catch (Throwable ignored) {
+            }
+        }
+        LogStore.add(this, "voice audiofx ns=" + (noiseSuppressor != null)
+                + " agc=" + (hardwareAgc != null));
+    }
+
+    private void releaseAudioEffects() {
+        if (noiseSuppressor != null) {
+            try {
+                noiseSuppressor.release();
+            } catch (Throwable ignored) {
+            }
+            noiseSuppressor = null;
+        }
+        if (hardwareAgc != null) {
+            try {
+                hardwareAgc.release();
+            } catch (Throwable ignored) {
+            }
+            hardwareAgc = null;
         }
     }
 
-    private String wakeGrammar() {
-        return "[\"слушай джили\",\"слушай джилли\",\"слушай джил\",\"[unk]\"]";
+    private double applySoftAgc(short[] data, int len) {
+        double sum = 0;
+        for (int i = 0; i < len; i++) {
+            double v = data[i];
+            sum += v * v;
+        }
+        double rms = Math.sqrt(sum / Math.max(1, len));
+        if (rms > NOISE_FLOOR_RMS) {
+            softAgcGain = (float) Math.max(1.0, Math.min(MAX_SOFT_GAIN, TARGET_RMS / rms)) * 0.18f
+                    + softAgcGain * 0.82f;
+        } else {
+            softAgcGain = Math.max(2.0f, softAgcGain * 0.98f);
+        }
+        if (softAgcGain > 1.02f) {
+            for (int i = 0; i < len; i++) {
+                int v = (int) (data[i] * softAgcGain);
+                if (v > 32767) v = 32767;
+                else if (v < -32768) v = -32768;
+                data[i] = (short) v;
+            }
+        }
+        return rms;
     }
 
     @Override
@@ -901,11 +933,11 @@ public final class VoiceService extends Service {
         releaseAudioEffects();
         abandonAudioFocus();
         executor.shutdownNow();
-        Model m = model;
-        model = null;
-        if (m != null) {
+        long m = models;
+        models = 0;
+        if (m != 0) {
             try {
-                m.close();
+                TinyAsr.nativeFreeModels(m);
             } catch (Throwable ignored) {
             }
         }
@@ -917,5 +949,104 @@ public final class VoiceService extends Service {
     @Override
     public IBinder onBind(Intent intent) {
         return null;
+    }
+
+    // ---------------------------------------------------------------------
+    // tinyasr event parsing
+
+    private static final class AsrText {
+        final StringBuilder committed = new StringBuilder();
+        String partial = "";
+        boolean lastEou;
+
+        String full() {
+            String c = committed.toString();
+            if (partial == null || partial.isEmpty()) return c;
+            if (c.isEmpty()) return partial;
+            return c + " " + partial;
+        }
+
+        String finalText() {
+            String c = committed.toString().trim();
+            if (!c.isEmpty()) return c;
+            return partial == null ? "" : partial.trim();
+        }
+    }
+
+    private static final class Events {
+        boolean eou;
+        boolean partialChanged;
+    }
+
+    private static Events applyEvents(String json, AsrText acc) {
+        Events out = new Events();
+        String newPartial = null;
+        try {
+            JSONArray arr = new JSONArray(json);
+            for (int i = 0; i < arr.length(); i++) {
+                JSONObject ev = arr.optJSONObject(i);
+                if (ev == null) continue;
+                String type = ev.optString("type", "");
+                switch (type) {
+                    case "commit":
+                        appendWords(acc.committed, ev.optJSONArray("words"));
+                        break;
+                    case "replace":
+                        acc.committed.setLength(0);
+                        appendWords(acc.committed, ev.optJSONArray("words"));
+                        break;
+                    case "partial": {
+                        String open = wordsText(ev.optJSONArray("open"));
+                        String tail = wordsText(ev.optJSONArray("tail"));
+                        if (open.isEmpty()) newPartial = tail;
+                        else if (tail.isEmpty()) newPartial = open;
+                        else newPartial = open + " " + tail;
+                        break;
+                    }
+                    case "eou": {
+                        if (ev.optDouble("p", 0) > 0.5) {
+                            out.eou = true;
+                            acc.lastEou = true;
+                        }
+                        break;
+                    }
+                    default:
+                        break;
+                }
+            }
+        } catch (Throwable ignored) {
+            // malformed event JSON — ignore
+        }
+        if (newPartial != null && !newPartial.equals(acc.partial)) {
+            acc.partial = newPartial;
+            out.partialChanged = true;
+        }
+        return out;
+    }
+
+    private static void appendWords(StringBuilder sb, JSONArray words) {
+        if (words == null) return;
+        for (int i = 0; i < words.length(); i++) {
+            JSONObject w = words.optJSONObject(i);
+            if (w == null) {
+                String s = words.optString(i, "");
+                if (!s.isEmpty()) {
+                    if (sb.length() > 0 && sb.charAt(sb.length() - 1) != ' ') sb.append(' ');
+                    sb.append(s);
+                }
+                continue;
+            }
+            String t = w.optString("text", "");
+            if (t.isEmpty()) continue;
+            boolean join = w.optBoolean("join", false);
+            if (!join && sb.length() > 0 && sb.charAt(sb.length() - 1) != ' ') sb.append(' ');
+            sb.append(t);
+        }
+    }
+
+    private static String wordsText(JSONArray words) {
+        StringBuilder sb = new StringBuilder();
+        appendWords(sb, words);
+        return sb.toString();
     }
 }

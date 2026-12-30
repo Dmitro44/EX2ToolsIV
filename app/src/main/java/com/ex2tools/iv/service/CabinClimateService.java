@@ -50,7 +50,10 @@ public final class CabinClimateService extends Service implements CabinSensor.Li
     }
 
     public static void sync(Context context) {
-        if (Prefs.climateEnabled(context) && Prefs.climateUiVisible(context)) {
+        // Сервис держит BLE-датчик, пока он настроен или включён автоклимат:
+        // при выключенном автоклимате температура салона остаётся в виджете и
+        // на экране «Климат», а управление — ручное (штатный климат/виджет).
+        if (Prefs.climateEnabled(context) || !Prefs.sensorMac(context).isEmpty()) {
             start(context);
         } else {
             stop(context);
@@ -66,7 +69,7 @@ public final class CabinClimateService extends Service implements CabinSensor.Li
         @Override
         public void run() {
             CabinSensor sensor = CabinSensor.get(CabinClimateService.this);
-            if (Prefs.climateEnabled(CabinClimateService.this) && !sensor.isScanning()
+            if (!sensor.isScanning()
                     && !Prefs.sensorMac(CabinClimateService.this).isEmpty()) {
                 sensor.start();
             }
@@ -82,29 +85,32 @@ public final class CabinClimateService extends Service implements CabinSensor.Li
         startForeground(NotificationHelper.ID_CLIMATE,
                 NotificationHelper.climate(this, "запуск"));
         CabinSensor.get(this).addListener(this);
-        if (Prefs.climateEnabled(this) && !Prefs.sensorMac(this).isEmpty()) {
+        if (!Prefs.sensorMac(this).isEmpty()) {
             CabinSensor.get(this).start();
         }
+        // После перезапуска процесса статическое состояние термостата
+        // сброшено — активируем его снова, только если автоклимат включён.
+        Thermostat.ensureRunning(this);
         handler.post(tick);
         LogStore.add(this, "climate service created");
     }
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
-        if (!Prefs.climateEnabled(this)) {
+        if (!Prefs.climateEnabled(this) && Prefs.sensorMac(this).isEmpty()) {
             stopSelf();
             return START_NOT_STICKY;
         }
         if (!Prefs.sensorMac(this).isEmpty()) {
             CabinSensor.get(this).start();
         }
+        Thermostat.ensureRunning(this);
         updateNotification();
         return START_STICKY;
     }
 
     @Override
     public void onReading(MiBeacon.Reading reading) {
-        if (!Prefs.climateEnabled(this)) return;
         ClimateLog.append(this, "packet", reading);
         Thermostat.onReading(this, reading);
         long now = System.currentTimeMillis();
@@ -139,7 +145,7 @@ public final class CabinClimateService extends Service implements CabinSensor.Li
         handler.removeCallbacksAndMessages(null);
         CabinSensor.get(this).removeListener(this);
         CabinSensor.get(this).stop();
-        if (!Prefs.climateEnabled(this)) {
+        if (Thermostat.isActive()) {
             Thermostat.restore(this);
         }
         try {

@@ -1,0 +1,126 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@drawable/flyme_modal_background"
+    android:orientation="horizontal"
+    android:padding="28dp">
+
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:orientation="vertical">
+
+        <TextView
+            android:id="@+id/webUiTitle"
+            style="@style/Text.EX2.Title"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/web_ui_dialog_title" />
+
+        <TextView
+            android:id="@+id/webUiNote"
+            style="@style/Text.EX2.Caption"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="@string/web_ui_note"
+            android:textColor="@color/flyme_label_level2" />
+
+        <LinearLayout
+            android:id="@+id/webUiToggleRow"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/webUiToggleLabel"
+                style="@style/Text.EX2.Body"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="@string/web_ui_toggle"
+                android:textColor="@color/flyme_label_level1"
+                android:textStyle="bold" />
+
+            <com.ex2tools.iv.ui.FlymeSwitch
+                android:id="@+id/webUiToggle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/webUiUrl"
+            style="@style/Text.EX2.Body"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:textColor="@color/flyme_label_level1"
+            android:textIsSelectable="true" />
+
+        <TextView
+            android:id="@+id/webUiHint"
+            style="@style/Text.EX2.Caption"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:textColor="@color/flyme_label_level2" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:orientation="horizontal">
+
+            <LinearLayout
+                android:id="@+id/webUiNewToken"
+                android:layout_width="0dp"
+                android:layout_height="60dp"
+                android:layout_weight="1"
+                android:background="@drawable/flyme_button_background"
+                android:gravity="center">
+
+                <TextView
+                    android:id="@+id/webUiNewTokenText"
+                    style="@style/Text.EX2.Body"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/web_ui_new_token" />
+            </LinearLayout>
+
+            <Space
+                android:layout_width="12dp"
+                android:layout_height="match_parent" />
+
+            <LinearLayout
+                android:id="@+id/webUiClose"
+                android:layout_width="0dp"
+                android:layout_height="60dp"
+                android:layout_weight="1"
+                android:background="@drawable/flyme_scan_button_background"
+                android:gravity="center">
+
+                <TextView
+                    style="@style/Text.EX2.Body"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/web_ui_close"
+                    android:textColor="@color/flyme_white" />
+            </LinearLayout>
+        </LinearLayout>
+    </LinearLayout>
+
+    <ImageView
+        android:id="@+id/webUiQr"
+        android:layout_width="200dp"
+        android:layout_height="200dp"
+        android:layout_gravity="center_vertical"
+        android:layout_marginStart="22dp"
+        android:background="#FFFFFFFF"
+        android:contentDescription="@string/web_ui_dialog_title"
+        android:padding="8dp"
+        android:scaleType="fitCenter" />
+</LinearLayout>

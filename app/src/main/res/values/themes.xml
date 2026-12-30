@@ -158,6 +158,7 @@
         <item name="android:insetTop">0dp</item>
         <item name="android:insetBottom">0dp</item>
         <item name="android:background">@drawable/flyme_action_danger</item>
+        <item name="backgroundTint">@color/flyme_red</item>
         <item name="cornerRadius">7dp</item>
     </style>
 
@@ -270,4 +271,22 @@
         <item name="android:colorBackground">@color/flyme_window_background</item>
     </style>
 
+
+    <style name="Text.EX2.KpiLabel" parent="TextAppearance.Material3.BodySmall">
+        <item name="android:textColor">@color/flyme_label_level2</item>
+        <item name="android:textSize">14sp</item>
+    </style>
+
+    <style name="Text.EX2.KpiValue" parent="TextAppearance.Material3.HeadlineSmall">
+        <item name="android:textColor">@color/flyme_label_level1</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:textSize">26sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:includeFontPadding">false</item>
+    </style>
+
+    <style name="Text.EX2.KpiUnit" parent="TextAppearance.Material3.BodySmall">
+        <item name="android:textColor">@color/flyme_label_level2</item>
+        <item name="android:textSize">13sp</item>
+    </style>
 </resources>

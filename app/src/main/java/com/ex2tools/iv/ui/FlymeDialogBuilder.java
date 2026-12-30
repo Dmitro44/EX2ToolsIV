@@ -7,22 +7,25 @@ import android.graphics.Color;
 import android.graphics.drawable.ColorDrawable;
 import android.text.Editable;
 import android.text.TextWatcher;
-import android.util.TypedValue;
 import android.view.Gravity;
+import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
 import android.view.WindowManager;
-import android.widget.ArrayAdapter;
+import android.widget.BaseAdapter;
+import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ListView;
+import android.widget.RadioButton;
 import android.widget.TextView;
 
 import com.ex2tools.iv.R;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.function.Consumer;
 
@@ -195,59 +198,93 @@ public final class FlymeDialogBuilder {
         return result;
     }
 
+    private View rowView(View convertView, ViewGroup parent) {
+        if (convertView != null) return convertView;
+        return LayoutInflater.from(context).inflate(
+                R.layout.dialog_flyme_list_item, parent, false);
+    }
+
+    private void bindRow(View row, String label, boolean single, boolean multi, boolean checked) {
+        TextView text = row.findViewById(R.id.flymeItemText);
+        RadioButton radio = row.findViewById(R.id.flymeItemRadio);
+        CheckBox check = row.findViewById(R.id.flymeItemCheck);
+        text.setText(label);
+        radio.setVisibility(single ? View.VISIBLE : View.GONE);
+        radio.setChecked(single && checked);
+        check.setVisibility(multi ? View.VISIBLE : View.GONE);
+        check.setChecked(multi && checked);
+    }
+
     private void setupList(Dialog result, ListView list) {
         list.setVisibility(View.VISIBLE);
         list.setDivider(null);
         list.setDividerHeight(0);
-        List<String> labels = new ArrayList<>();
-        for (CharSequence item : items) labels.add(item == null ? "" : item.toString());
-        int layout = mode == 2 ? android.R.layout.simple_list_item_single_choice
-                : mode == 3 ? android.R.layout.simple_list_item_multiple_choice
-                : android.R.layout.simple_list_item_1;
-        ArrayAdapter<String> adapter = new ArrayAdapter<String>(context, layout, labels) {
+        final int count = items.length;
+        final String[] labels = new String[count];
+        for (int i = 0; i < count; i++) {
+            labels[i] = items[i] == null ? "" : items[i].toString();
+        }
+        final boolean single = mode == 2;
+        final boolean multi = mode == 3;
+        final int[] singleChecked = {checkedIndex};
+        final boolean[] multiChecked;
+        if (multi) {
+            if (checkedItems == null || checkedItems.length < count) {
+                multiChecked = checkedItems == null ? new boolean[count]
+                        : Arrays.copyOf(checkedItems, count);
+                checkedItems = multiChecked;
+            } else {
+                multiChecked = checkedItems;
+            }
+        } else {
+            multiChecked = null;
+        }
+        list.setChoiceMode(ListView.CHOICE_MODE_NONE);
+        list.setAdapter(new BaseAdapter() {
+            @Override
+            public int getCount() {
+                return count;
+            }
+
+            @Override
+            public Object getItem(int position) {
+                return labels[position];
+            }
+
+            @Override
+            public long getItemId(int position) {
+                return position;
+            }
+
             @Override
             public View getView(int position, View convertView, ViewGroup parent) {
-                TextView view = (TextView) super.getView(position, convertView, parent);
-                styleRow(view);
-                return view;
+                View row = rowView(convertView, parent);
+                boolean checked = single
+                        ? position == singleChecked[0]
+                        : multi && multiChecked != null && multiChecked[position];
+                bindRow(row, labels[position], single, multi, checked);
+                return row;
             }
-        };
-        list.setAdapter(adapter);
+        });
         list.setLayoutParams(new FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT, listHeight(labels.size())));
-
-        if (mode == 2) {
-            list.setChoiceMode(ListView.CHOICE_MODE_SINGLE);
-            if (checkedIndex >= 0 && checkedIndex < labels.size()) {
-                list.setItemChecked(checkedIndex, true);
-            }
-            list.setOnItemClickListener((parent, view, position, id) -> {
-                list.setItemChecked(position, true);
+                FrameLayout.LayoutParams.MATCH_PARENT, listHeight(count)));
+        list.setOnItemClickListener((parent, view, position, id) -> {
+            if (single) {
+                singleChecked[0] = position;
+                ((BaseAdapter) list.getAdapter()).notifyDataSetChanged();
                 if (singleListener != null) singleListener.onClick(result, position);
-            });
-        } else if (mode == 3) {
-            list.setChoiceMode(ListView.CHOICE_MODE_MULTIPLE);
-            if (checkedItems != null) {
-                for (int i = 0; i < checkedItems.length && i < labels.size(); i++) {
-                    list.setItemChecked(i, checkedItems[i]);
-                }
-            }
-            list.setOnItemClickListener((parent, view, position, id) -> {
-                boolean checked = list.isItemChecked(position);
-                if (checkedItems != null && position < checkedItems.length) {
-                    checkedItems[position] = checked;
-                }
+            } else if (multi) {
+                boolean checkedNow = !multiChecked[position];
+                multiChecked[position] = checkedNow;
+                ((BaseAdapter) list.getAdapter()).notifyDataSetChanged();
                 if (multiListener != null) {
-                    multiListener.onClick(result, position, checked);
+                    multiListener.onClick(result, position, checkedNow);
                 }
-            });
-        } else {
-            list.setChoiceMode(ListView.CHOICE_MODE_NONE);
-            list.setOnItemClickListener((parent, view, position, id) -> {
+            } else {
                 if (itemsListener != null) itemsListener.onClick(result, position);
                 result.dismiss();
-            });
-        }
+            }
+        });
     }
 
     private void setupSearch(Dialog result, EditText search, ListView list) {
@@ -258,22 +295,36 @@ public final class FlymeDialogBuilder {
         list.setDivider(null);
         list.setDividerHeight(0);
 
-        List<String> all = new ArrayList<>();
+        final List<String> all = new ArrayList<>();
         for (CharSequence item : items) all.add(item == null ? "" : item.toString());
-        List<String> shown = new ArrayList<>(all);
-        List<Integer> shownIndex = new ArrayList<>();
+        final List<String> shown = new ArrayList<>(all);
+        final List<Integer> shownIndex = new ArrayList<>();
         for (int i = 0; i < all.size(); i++) shownIndex.add(i);
 
-        ArrayAdapter<String> adapter = new ArrayAdapter<String>(context,
-                android.R.layout.simple_list_item_1, shown) {
+        list.setChoiceMode(ListView.CHOICE_MODE_NONE);
+        list.setAdapter(new BaseAdapter() {
+            @Override
+            public int getCount() {
+                return shown.size();
+            }
+
+            @Override
+            public Object getItem(int position) {
+                return shown.get(position);
+            }
+
+            @Override
+            public long getItemId(int position) {
+                return position;
+            }
+
             @Override
             public View getView(int position, View convertView, ViewGroup parent) {
-                TextView view = (TextView) super.getView(position, convertView, parent);
-                styleRow(view);
-                return view;
+                View row = rowView(convertView, parent);
+                bindRow(row, shown.get(position), false, false, false);
+                return row;
             }
-        };
-        list.setAdapter(adapter);
+        });
         list.setLayoutParams(new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, listHeight(Math.min(all.size(), 8))));
         list.setOnItemClickListener((parent, view, position, id) -> {
@@ -302,28 +353,16 @@ public final class FlymeDialogBuilder {
                         shownIndex.add(i);
                     }
                 }
-                adapter.notifyDataSetChanged();
+                ((BaseAdapter) list.getAdapter()).notifyDataSetChanged();
             }
         });
     }
 
-    private void styleRow(TextView view) {
-        view.setTextColor(context.getColor(R.color.flyme_label_level1));
-        view.setTextSize(TypedValue.COMPLEX_UNIT_SP, 21f);
-        view.setSingleLine(false);
-        view.setMaxLines(3);
-        view.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        view.setPadding(dp(10), dp(16), dp(10), dp(16));
-        TypedValue value = new TypedValue();
-        context.getTheme().resolveAttribute(android.R.attr.selectableItemBackground,
-                value, true);
-        if (value.resourceId != 0) view.setBackgroundResource(value.resourceId);
-    }
-
     private int listHeight(int rows) {
-        int row = dp(58);
-        int desired = Math.max(dp(58), Math.min(rows, 8) * row);
-        int max = (int) (context.getResources().getDisplayMetrics().heightPixels * 0.45f);
+        int row = dp(66);
+        int screen = context.getResources().getDisplayMetrics().heightPixels;
+        int max = Math.max(row, (int) (screen * 0.42f));
+        int desired = Math.max(row, rows * row);
         return Math.min(desired, max);
     }
 

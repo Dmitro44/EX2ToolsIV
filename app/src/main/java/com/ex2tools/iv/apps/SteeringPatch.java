@@ -25,10 +25,11 @@ import java.util.Locale;
 /**
  * Installs/restores the patched GeelyAutoKeyServer.
  *
- * Patches are full keyserver APKs, so each supported keyserver build needs its
- * own pair. Selection is by installed versionCode + SHA-256 of the installed
- * APK, never by firmware name alone. The original APK is backed up before the
- * first install; an optional bundled original can be used for offline restore.
+ * <p>One universal patched keyserver APK (the 1121 build) is used for all
+ * supported head-unit builds, the same way the StarApps plugins work across
+ * 1111/1114/1121. The currently installed original APK is backed up before
+ * replacing it; restore installs that backup (using the downgrade flag when
+ * the universal patch has a newer versionCode).</p>
  */
 public final class SteeringPatch {
     public static final String PACKAGE = "com.flyme.auto.keyserver";
@@ -36,47 +37,37 @@ public final class SteeringPatch {
     static final String RESTORE = "steering_patch_restore";
 
     private static final String ASSET_DIR = "steering";
-    private static final String BACKUP_PREFIX = "GeelyAutoKeyServer-original-";
-    private static final String FORCED_BACKUP_NAME = "GeelyAutoKeyServer-forced-original.apk";
-    private static final String FORCED_HASH_NAME = "GeelyAutoKeyServer-forced-original.sha256";
+    private static final String PATCH_ASSET =
+            "GeelyAutoKeyServer-26052410-62b94ffa-climate.apk";
+    private static final String PATCH_HASH =
+            "CE2261A1EB5EFD2829FFF337332DA148240C1DAF73868D78CF18982052B7AFA4";
 
-    private record Patch(long version, String originalAsset, String originalHash,
-                         String patchAsset, String patchHash) {
-        boolean hasPatch() {
-            return patchHash != null && !patchHash.isEmpty();
-        }
+    private static final String BACKUP_PREFIX = "GeelyAutoKeyServer-original-";
+    private static final String FORCED_BACKUP_NAME =
+            "GeelyAutoKeyServer-forced-original.apk";
+    private static final String FORCED_HASH_NAME =
+            "GeelyAutoKeyServer-forced-original.sha256";
+
+    // Old version-specific backups/patches from 2.4.0/2.4.1-test. Used only
+    // to recover the true factory APK when replacing an older patched build.
+    private static final Legacy[] LEGACY = {
+            new Legacy(25102118L, "8e16d841",
+                    "8E16D841931244250FA4C0B97A9CD30AB61DE658311A5FD063C0856B5FC619E3",
+                    "70645B6B933546DF3C1059A4F5486C7DDE62EF29174CBA6F1BDC9E0B2B189D3C"),
+            new Legacy(26030420L, "586cd35d",
+                    "586CD35D9C7DE0BBADDED94B4F9378FDB720CC78DBB544626A041F6D70FACFBA",
+                    "58493A9F5A76A94FC29CA02593B59F66FCDFE6E4C6CCE989A689F6244DC72E3C"),
+            new Legacy(26052410L, "62b94ffa",
+                    "62B94FFA72E5E4BB81FCE4882750530089CAB94FCB286C1FCEA288F71781FA73",
+                    "CE2261A1EB5EFD2829FFF337332DA148240C1DAF73868D78CF18982052B7AFA4")
+    };
+
+    private record Legacy(long version, String hashPrefix, String originalHash,
+                          String patchedHash) {
     }
 
     private record Installed(long version, File apk) {
     }
-
-    private static final Patch[] PATCHES = {
-            // IHU629G 1025, and 1111 if its keyserver is the same older build.
-            new Patch(25102118L,
-                    "GeelyAutoKeyServer-25102118-8e16d841-original.apk",
-                    "8E16D841931244250FA4C0B97A9CD30AB61DE658311A5FD063C0856B5FC619E3",
-                    "GeelyAutoKeyServer-25102118-8e16d841-climate.apk",
-                    "70645B6B933546DF3C1059A4F5486C7DDE62EF29174CBA6F1BDC9E0B2B189D3C"),
-            // IHU629G 1114.
-            new Patch(26030420L,
-                    "GeelyAutoKeyServer-26030420-586cd35d-original.apk",
-                    "586CD35D9C7DE0BBADDED94B4F9378FDB720CC78DBB544626A041F6D70FACFBA",
-                    "GeelyAutoKeyServer-26030420-586cd35d-climate.apk",
-                    "58493A9F5A76A94FC29CA02593B59F66FCDFE6E4C6CCE989A689F6244DC72E3C"),
-            // IHU629G 1121 (patch supplied by nicola1223).
-            new Patch(26052410L,
-                    "GeelyAutoKeyServer-26052410-62b94ffa-original.apk",
-                    "62B94FFA72E5E4BB81FCE4882750530089CAB94FCB286C1FCEA288F71781FA73",
-                    "GeelyAutoKeyServer-26052410-62b94ffa-climate.apk",
-                    "CE2261A1EB5EFD2829FFF337332DA148240C1DAF73868D78CF18982052B7AFA4")
-    };
-
-    /**
-     * Used only when the installed keyserver build is not in PATCHES.
-     * The newest bundled patch is tried first; the current APK is saved for
-     * an explicit "restore original" action before anything is replaced.
-     */
-    private static final Patch FALLBACK_PATCH = PATCHES[PATCHES.length - 1];
 
     private SteeringPatch() {
     }
@@ -97,31 +88,16 @@ public final class SteeringPatch {
                 return new State(R.string.steering_patch_service_missing, false, false, false);
             }
             String hash = sha256(installed.apk());
-
-            Patch original = findOriginal(installed.version(), hash);
-            if (original != null) {
-                boolean hasPatch = original.hasPatch() && hasAsset(context, original.patchAsset());
-                return new State(hasPatch ? R.string.steering_patch_stock
-                        : R.string.steering_patch_missing_asset, hasPatch, false, false);
-            }
-
-            Patch patched = findPatched(installed.version(), hash);
-            if (patched != null) {
-                boolean forced = hash.equalsIgnoreCase(FALLBACK_PATCH.patchHash())
-                        && !hasBackup(context, patched)
-                        && hasForcedBackup(context);
-                boolean canRestore = hasBackup(context, patched)
-                        || hasAsset(context, patched.originalAsset())
-                        || forced;
-                int message = forced ? R.string.steering_patch_forced_installed
-                        : (canRestore ? R.string.steering_patch_installed
-                        : R.string.steering_patch_missing_backup);
+            if (PATCH_HASH.equalsIgnoreCase(hash)) {
+                boolean canRestore = hasForcedBackup(context);
+                int message = canRestore ? R.string.steering_patch_installed
+                        : R.string.steering_patch_missing_backup;
                 return new State(message, false, canRestore, true);
             }
-
-            boolean canForce = FALLBACK_PATCH.hasPatch()
-                    && hasAsset(context, FALLBACK_PATCH.patchAsset());
-            return new State(R.string.steering_patch_unknown, canForce, false, false);
+            if (!hasAsset(context, PATCH_ASSET)) {
+                return new State(R.string.steering_patch_missing_asset, false, false, false);
+            }
+            return new State(R.string.steering_patch_stock, true, false, false);
         } catch (PackageManager.NameNotFoundException e) {
             return new State(R.string.steering_patch_service_missing, false, false, false);
         } catch (IOException | RuntimeException e) {
@@ -137,78 +113,48 @@ public final class SteeringPatch {
         if (installed == null) throw new IOException("Keyserver APK unavailable");
         String currentHash = sha256(installed.apk());
 
-        boolean forcedInstall = false;
-        Patch patch;
-        if (install) {
-            patch = findOriginal(installed.version(), currentHash);
-            if (patch == null) {
-                if (findPatched(installed.version(), currentHash) != null) {
-                    throw new IOException("Keyserver is already patched");
-                }
-                patch = FALLBACK_PATCH;
-                forcedInstall = true;
-            }
-        } else {
-            patch = findPatched(installed.version(), currentHash);
-            if (patch == null) throw new IOException("Unexpected installed keyserver APK");
-        }
-
-        boolean forcedRestore = !install && patch == FALLBACK_PATCH
-                && !hasBackup(context, patch)
-                && hasForcedBackup(context)
-                && currentHash.equalsIgnoreCase(FALLBACK_PATCH.patchHash());
-
-        AtomicFile backup = backupFile(context, patch);
         File replacement;
         boolean temporary = false;
+        boolean patchedNow = PATCH_HASH.equalsIgnoreCase(currentHash);
+
         if (install) {
-            if (!patch.hasPatch() || !hasAsset(context, patch.patchAsset())) {
+            if (patchedNow) throw new IOException("Keyserver is already patched");
+            if (!hasAsset(context, PATCH_ASSET)) {
                 throw new IOException("Patch APK is not bundled");
             }
-            if (forcedInstall) {
-                saveForcedBackup(context, installed.apk());
-                LogStore.add(context, "keyserver: forced patch, original saved ("
-                        + installed.version() + ")");
-            } else if (!hasBackup(context, patch)) {
-                saveBackup(context, patch, installed.apk());
+            if (!hasForcedBackup(context)) {
+                File legacy = legacyOriginalBackup(context, installed, currentHash);
+                if (legacy != null) {
+                    LogStore.add(context, "keyserver: using legacy factory backup ("
+                            + installed.version() + ")");
+                    saveForcedBackup(context, legacy);
+                } else {
+                    saveForcedBackup(context, installed.apk());
+                }
             }
             replacement = File.createTempFile("keyserver-patch-", ".apk", context.getCacheDir());
             temporary = true;
-            copyAsset(context, patch.patchAsset(), replacement);
-            if (!patch.patchHash().equalsIgnoreCase(sha256(replacement))) {
+            copyAsset(context, PATCH_ASSET, replacement);
+            if (!PATCH_HASH.equalsIgnoreCase(sha256(replacement))) {
                 throw new IOException("Unexpected replacement APK checksum");
             }
-        } else if (forcedRestore) {
-            LogStore.add(context, "keyserver: restoring forced original backup");
+        } else {
+            if (!patchedNow) throw new IOException("Unexpected installed keyserver APK");
             replacement = forcedBackupFile(context);
             String expected = readForcedBackupHash(context);
-            if (expected == null || !expected.equalsIgnoreCase(sha256(replacement))) {
+            if (!replacement.isFile() || expected == null
+                    || !expected.equalsIgnoreCase(sha256(replacement))) {
                 throw new IOException("Forced original keyserver backup is missing");
             }
-        } else {
-            if (hasBackup(context, patch)) {
-                replacement = backup.getBaseFile();
-            } else if (hasAsset(context, patch.originalAsset())) {
-                replacement = File.createTempFile("keyserver-original-", ".apk", context.getCacheDir());
-                temporary = true;
-                copyAsset(context, patch.originalAsset(), replacement);
-            } else {
-                throw new IOException("Original keyserver backup is missing");
-            }
-            if (!patch.originalHash().equalsIgnoreCase(sha256(replacement))) {
-                throw new IOException("Unexpected original APK checksum");
-            }
+            LogStore.add(context, "keyserver: restoring original backup");
         }
 
         try {
             ApkInfo info = AppsRepository.inspect(context, replacement);
-            boolean exactVersion = info.versionCode == patch.version()
-                    && info.installed && info.installedVersionCode == patch.version();
             boolean knownSigner = validSigner(info.signer) && validSigner(info.installedSigner)
                     && info.signer.equals(info.installedSigner);
-            if (!PACKAGE.equals(info.packageName) || !knownSigner
-                    || (!forcedInstall && !forcedRestore && !exactVersion)) {
-                throw new IOException("Unexpected keyserver package, version or certificate");
+            if (!PACKAGE.equals(info.packageName) || !knownSigner) {
+                throw new IOException("Unexpected keyserver package or certificate");
             }
 
             Installed current = findInstalled(context);
@@ -217,34 +163,34 @@ public final class SteeringPatch {
                 throw new IOException("The keyserver APK changed while preparing installation");
             }
 
-            AppsRepository.install(context, replacement, info, install ? INSTALL : RESTORE,
-                    forcedInstall || forcedRestore);
+            // The universal patch may be newer/equal-version; restoring the
+            // saved factory build may be older. Allow the version change in
+            // both directions; package and signer were checked above.
+            AppsRepository.install(context, replacement, info, install ? INSTALL : RESTORE, true);
         } finally {
             if (temporary) replacement.delete();
         }
     }
 
+    private static File legacyOriginalBackup(Context context, Installed installed,
+                                              String currentHash) {
+        for (Legacy item : LEGACY) {
+            boolean isLegacyPatch = item.patchedHash().equalsIgnoreCase(currentHash);
+            boolean sameVersion = item.version() == installed.version();
+            if (!isLegacyPatch && !sameVersion) continue;
+            File file = new File(context.getFilesDir(),
+                    BACKUP_PREFIX + item.version() + "-" + item.hashPrefix() + ".apk");
+            if (!file.isFile()) continue;
+            try {
+                if (item.originalHash().equalsIgnoreCase(sha256(file))) return file;
+            } catch (IOException ignored) {
+            }
+        }
+        return null;
+    }
+
     private static boolean validSigner(String signer) {
-        return signer != null && !signer.isEmpty() && !"—".equals(signer);
-    }
-
-    private static Patch findOriginal(long version, String hash) {
-        for (Patch patch : PATCHES) {
-            if (patch.version() == version && patch.originalHash().equalsIgnoreCase(hash)) {
-                return patch;
-            }
-        }
-        return null;
-    }
-
-    private static Patch findPatched(long version, String hash) {
-        for (Patch patch : PATCHES) {
-            if (patch.version() == version && patch.hasPatch()
-                    && patch.patchHash().equalsIgnoreCase(hash)) {
-                return patch;
-            }
-        }
-        return null;
+        return signer != null && !signer.isEmpty() && !"??".equals(signer);
     }
 
     private static boolean hasPendingInstall(Context context) {
@@ -266,39 +212,6 @@ public final class SteeringPatch {
             return null;
         }
         return new Installed(info.getLongVersionCode(), new File(app.sourceDir));
-    }
-
-    private static AtomicFile backupFile(Context context, Patch patch) {
-        String name = BACKUP_PREFIX + patch.version() + "-"
-                + patch.originalHash().substring(0, 8).toLowerCase(Locale.ROOT) + ".apk";
-        return new AtomicFile(new File(context.getFilesDir(), name));
-    }
-
-    private static boolean hasBackup(Context context, Patch patch) throws IOException {
-        File file = backupFile(context, patch).getBaseFile();
-        return file.isFile() && patch.originalHash().equalsIgnoreCase(sha256(file));
-    }
-
-    private static void saveBackup(Context context, Patch patch, File installed) throws IOException {
-        AtomicFile backup = backupFile(context, patch);
-        FileOutputStream out = backup.startWrite();
-        try {
-            MessageDigest digest = newDigest();
-            try (InputStream original = new FileInputStream(installed)) {
-                copy(original, out, digest);
-            }
-            if (!patch.originalHash().equalsIgnoreCase(hex(digest.digest()))) {
-                throw new IOException("Original APK checksum does not match");
-            }
-            out.getFD().sync();
-        } catch (IOException | RuntimeException e) {
-            backup.failWrite(out);
-            throw e;
-        }
-        backup.finishWrite(out);
-        if (!hasBackup(context, patch)) {
-            throw new IOException("Original APK backup could not be verified");
-        }
     }
 
     private static File forcedBackupFile(Context context) {

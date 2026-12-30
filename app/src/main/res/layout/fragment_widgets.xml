@@ -1,11 +1,11 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent">
 
     <ScrollView
-        android:layout_width="@dimen/content_width"
+        android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:layout_gravity="start"
         android:clipToPadding="false"
@@ -20,10 +20,12 @@
             android:paddingBottom="48dp">
 
             <LinearLayout
+                android:id="@+id/widgetModeBar"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:gravity="center_vertical"
-                android:orientation="horizontal">
+                android:orientation="horizontal"
+                android:visibility="gone">
 
                 <com.ex2tools.iv.ui.FlymeSegmentedGroup
                     android:id="@+id/widgetModeGroup"
@@ -67,6 +69,7 @@
             </LinearLayout>
 
             <com.google.android.material.card.MaterialCardView
+                android:id="@+id/widgetAppearanceCard"
                 style="@style/Widget.EX2.Card"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -212,6 +215,15 @@
                         android:textColor="@color/flyme_label_level1"
                         android:textSize="20sp" />
 
+                    <com.ex2tools.iv.ui.FlymeSwitchRow
+                        android:id="@+id/widgetClimateFit"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="@string/widgets_climate_fit"
+                        android:textColor="@color/flyme_label_level1"
+                        android:textSize="20sp"
+                        app:rowDescription="@string/widgets_climate_fit_note" />
+
                     <LinearLayout
                         android:id="@+id/widgetGlassScaleControls"
                         android:layout_width="match_parent"
@@ -227,45 +239,52 @@
                             layout="@layout/item_widget_icon_size" />
                     </LinearLayout>
 
-                    <com.ex2tools.iv.ui.FlymeSwitchRow
-                        android:id="@+id/widgetClimateIconLabels"
+                    <LinearLayout
+                        android:id="@+id/widgetAppearanceSwitchGrid"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="@string/widgets_climate_icon_labels"
-                        android:textColor="@color/flyme_label_level1"
-                        android:textSize="20sp" />
+                        android:orientation="vertical">
 
-                    <com.ex2tools.iv.ui.FlymeSwitchRow
-                        android:id="@+id/widgetShowTitles"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:text="@string/widgets_show_titles"
-                        android:textColor="@color/flyme_label_level1"
-                        android:textSize="20sp" />
+                        <com.ex2tools.iv.ui.FlymeSwitchRow
+                            android:id="@+id/widgetClimateIconLabels"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="@string/widgets_climate_icon_labels"
+                            android:textColor="@color/flyme_label_level1"
+                            android:textSize="20sp" />
 
-                    <com.ex2tools.iv.ui.FlymeSwitchRow
-                        android:id="@+id/widgetCardBorder"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:text="@string/widgets_card_border"
-                        android:textColor="@color/flyme_label_level1"
-                        android:textSize="20sp" />
+                        <com.ex2tools.iv.ui.FlymeSwitchRow
+                            android:id="@+id/widgetShowTitles"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="@string/widgets_show_titles"
+                            android:textColor="@color/flyme_label_level1"
+                            android:textSize="20sp" />
 
-                    <com.ex2tools.iv.ui.FlymeSwitchRow
-                        android:id="@+id/widgetButtonBorder"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:text="@string/widgets_button_border"
-                        android:textColor="@color/flyme_label_level1"
-                        android:textSize="20sp" />
+                        <com.ex2tools.iv.ui.FlymeSwitchRow
+                            android:id="@+id/widgetCardBorder"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="@string/widgets_card_border"
+                            android:textColor="@color/flyme_label_level1"
+                            android:textSize="20sp" />
 
-                    <com.ex2tools.iv.ui.FlymeSwitchRow
-                        android:id="@+id/widgetAccentBoost"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:text="@string/widgets_accent_boost"
-                        android:textColor="@color/flyme_label_level1"
-                        android:textSize="20sp" />
+                        <com.ex2tools.iv.ui.FlymeSwitchRow
+                            android:id="@+id/widgetButtonBorder"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="@string/widgets_button_border"
+                            android:textColor="@color/flyme_label_level1"
+                            android:textSize="20sp" />
+
+                        <com.ex2tools.iv.ui.FlymeSwitchRow
+                            android:id="@+id/widgetAccentBoost"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="@string/widgets_accent_boost"
+                            android:textColor="@color/flyme_label_level1"
+                            android:textSize="20sp" />
+                    </LinearLayout>
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 
@@ -274,50 +293,6 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical">
-
-                <com.google.android.material.card.MaterialCardView
-                    style="@style/Widget.EX2.Card"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="16dp">
-
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_margin="@dimen/card_padding"
-                        android:orientation="vertical">
-
-                        <TextView
-                            style="@style/Text.EX2.Section"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:text="@string/widgets_stock_cards_title" />
-
-                        <LinearLayout
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="12dp"
-                            android:orientation="horizontal">
-
-                            <com.google.android.material.button.MaterialButton
-                                android:id="@+id/widgetStockCardsHide"
-                                style="@style/Widget.EX2.SecondaryButton"
-                                android:layout_width="0dp"
-                                android:layout_height="56dp"
-                                android:layout_marginEnd="8dp"
-                                android:layout_weight="1"
-                                android:text="@string/widgets_stock_cards_hide" />
-
-                            <com.google.android.material.button.MaterialButton
-                                android:id="@+id/widgetStockCardsShow"
-                                style="@style/Widget.EX2.SecondaryButton"
-                                android:layout_width="0dp"
-                                android:layout_height="56dp"
-                                android:layout_weight="1"
-                                android:text="@string/widgets_stock_cards_show" />
-                        </LinearLayout>
-                    </LinearLayout>
-                </com.google.android.material.card.MaterialCardView>
 
                 <com.google.android.material.card.MaterialCardView
                     style="@style/Widget.EX2.Card"

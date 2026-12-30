@@ -13,7 +13,7 @@ import androidx.core.content.ContextCompat;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.ex2tools.iv.R;
-import com.google.android.material.checkbox.MaterialCheckBox;
+import com.ex2tools.iv.ui.FlymePress;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -22,11 +22,9 @@ import java.util.Locale;
 public final class TaskListAdapter extends RecyclerView.Adapter<TaskListAdapter.VH> {
 
     public interface Listener {
-        void onToggleSelected(TaskEntry entry);
-
         void onToggleLock(TaskEntry entry);
 
-        void onSelectionChanged();
+        void onClose(TaskEntry entry);
     }
 
     private final List<TaskEntry> items = new ArrayList<>();
@@ -46,19 +44,12 @@ public final class TaskListAdapter extends RecyclerView.Adapter<TaskListAdapter.
         return new ArrayList<>(items);
     }
 
-    public int selectedCount() {
+    public int lockedCount() {
         int count = 0;
         for (TaskEntry entry : items) {
-            if (entry.selected) count++;
+            if (entry.locked) count++;
         }
         return count;
-    }
-
-    public void toggleSelected(TaskEntry entry) {
-        int index = items.indexOf(entry);
-        if (index < 0) return;
-        entry.selected = !entry.selected;
-        notifyItemChanged(index);
     }
 
     public void notifyEntry(TaskEntry entry) {
@@ -83,17 +74,18 @@ public final class TaskListAdapter extends RecyclerView.Adapter<TaskListAdapter.
         if (entry.icon != null) holder.icon.setImageDrawable(entry.icon);
         else holder.icon.setImageResource(R.drawable.ic_service);
 
-        holder.check.setOnCheckedChangeListener(null);
-        holder.check.setChecked(entry.selected);
-
+        holder.badge.setVisibility(entry.locked ? View.VISIBLE : View.GONE);
         holder.lock.setImageResource(R.drawable.ic_lock);
         holder.lock.setColorFilter(ContextCompat.getColor(c,
-                entry.locked ? R.color.cyan : R.color.text_faint));
+                entry.locked ? R.color.cyan : R.color.text_dim));
         holder.lock.setContentDescription(c.getString(
                 entry.locked ? R.string.task_unlock : R.string.task_lock));
+        holder.close.setColorFilter(ContextCompat.getColor(c, R.color.text_dim));
 
-        holder.itemView.setOnClickListener(v -> listener.onToggleSelected(entry));
+        FlymePress.bind(holder.lock);
+        FlymePress.bind(holder.close);
         holder.lock.setOnClickListener(v -> listener.onToggleLock(entry));
+        holder.close.setOnClickListener(v -> listener.onClose(entry));
     }
 
     @Override
@@ -111,16 +103,18 @@ public final class TaskListAdapter extends RecyclerView.Adapter<TaskListAdapter.
         final ImageView icon;
         final TextView name;
         final TextView pkg;
+        final TextView badge;
         final ImageButton lock;
-        final MaterialCheckBox check;
+        final ImageButton close;
 
         VH(@NonNull View itemView) {
             super(itemView);
             icon = itemView.findViewById(R.id.taskIcon);
             name = itemView.findViewById(R.id.taskName);
             pkg = itemView.findViewById(R.id.taskPackage);
+            badge = itemView.findViewById(R.id.taskBadge);
             lock = itemView.findViewById(R.id.taskLock);
-            check = itemView.findViewById(R.id.taskChecked);
+            close = itemView.findViewById(R.id.taskClose);
         }
     }
 }

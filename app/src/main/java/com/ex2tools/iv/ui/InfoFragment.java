@@ -32,5 +32,35 @@ public final class InfoFragment extends Fragment {
         } catch (Throwable ignored) {
         }
         version.setText(getString(R.string.info_version, ver));
+
+        // Скрытый вход в локальный веб-интерфейс (PWA): 5 нажатий по логотипу.
+        View logo = view.findViewById(R.id.infoLogo);
+        logo.setOnClickListener(new View.OnClickListener() {
+            private int taps;
+            private long firstTapAt;
+
+            @Override
+            public void onClick(View v) {
+                long now = android.os.SystemClock.uptimeMillis();
+                if (taps == 0 || now - firstTapAt > 3000L) {
+                    taps = 0;
+                    firstTapAt = now;
+                }
+                taps++;
+                if (taps >= 5) {
+                    taps = 0;
+                    firstTapAt = 0L;
+                    if (isAdded()) {
+                        try {
+                            com.ex2tools.iv.LogStore.add(requireContext(), "web ui dialog open");
+                            WebUiDialog.show(requireContext());
+                        } catch (Throwable t) {
+                            com.ex2tools.iv.LogStore.add(requireContext(),
+                                    "web ui dialog open failed: " + android.util.Log.getStackTraceString(t));
+                        }
+                    }
+                }
+            }
+        });
     }
 }

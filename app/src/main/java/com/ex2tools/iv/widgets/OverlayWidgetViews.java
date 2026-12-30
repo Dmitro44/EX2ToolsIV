@@ -30,6 +30,10 @@ import com.ex2tools.iv.car.Telemetry;
 import com.ex2tools.iv.climate.Thermostat;
 import com.ex2tools.iv.lock.LockActivity;
 import com.ex2tools.iv.media.MediaSessionWatcher;
+import com.ex2tools.iv.profiles.ProfileStore;
+import com.ex2tools.iv.scenarios.Scenario;
+import com.ex2tools.iv.scenarios.ScenarioService;
+import com.ex2tools.iv.scenarios.ScenarioStore;
 import com.ex2tools.iv.voice.SystemControls;
 
 import java.text.DecimalFormatSymbols;
@@ -106,6 +110,11 @@ final class OverlayWidgetViews {
         visibility(root, R.id.txt_regen_header, titleVisibility);
         visibility(root, R.id.tv_fan_label, titleVisibility);
         visibility(root, R.id.tv_temp_label, titleVisibility);
+        if (WidgetsCommon.SIZE_TEMP.equals(key) && root.findViewById(R.id.tv_temp_label) == null) {
+            // Vertical temperature uses a compact layout without a caption so the
+            // value never collides with the +/- buttons in short cells.
+            visibility(root, R.id.widget_title, View.GONE);
+        }
 
         switch (key) {
             case WidgetsCommon.SIZE_DRIVE_REGEN:
@@ -140,6 +149,12 @@ final class OverlayWidgetViews {
             case WidgetsCommon.SIZE_WHEEL_HEAT:
                 updateWheelHeat(c, root);
                 break;
+            case WidgetsCommon.SIZE_SEAT_PASSENGER:
+                updateSeatPassenger(c, root);
+                break;
+            case WidgetsCommon.SIZE_PARKING_COMFORT:
+                updateParkingComfort(c, root);
+                break;
             case WidgetsCommon.SIZE_WINDSHIELD_HEAT:
                 updateWindshieldHeat(c, root);
                 break;
@@ -171,6 +186,12 @@ final class OverlayWidgetViews {
                 break;
             case WidgetsCommon.SIZE_PLAYER:
                 updatePlayer(c, root);
+                break;
+            case WidgetsCommon.SIZE_SCENARIOS:
+                updateScenarios(c, root);
+                break;
+            case WidgetsCommon.SIZE_PROFILES:
+                updateProfiles(c, root);
                 break;
             case WidgetsCommon.SIZE_APPS:
                 // Built once in create(); the selection only changes on restart.
@@ -276,7 +297,10 @@ final class OverlayWidgetViews {
                 click(c, root, R.id.chip_mute, WidgetsCommon.VOLUME_MUTE_TOGGLE);
                 break;
             case WidgetsCommon.SIZE_PLAYER:
-                clickPlayer(root);
+                clickPlayer(c, root);
+                break;
+            case WidgetsCommon.SIZE_SCENARIOS:
+            case WidgetsCommon.SIZE_PROFILES:
                 break;
             case WidgetsCommon.SIZE_TEMP:
                 click(c, root, R.id.btn_temp_minus, WidgetsCommon.TEMP_MINUS);
@@ -314,6 +338,12 @@ final class OverlayWidgetViews {
                 break;
             case WidgetsCommon.SIZE_WHEEL_HEAT:
                 click(c, root, R.id.chip_wheel_heat, WidgetsCommon.WHEEL_HEAT_TOGGLE);
+                break;
+            case WidgetsCommon.SIZE_SEAT_PASSENGER:
+                click(c, root, R.id.chip_seat_passenger_heat, WidgetsCommon.SEAT_PASSENGER_CYCLE);
+                break;
+            case WidgetsCommon.SIZE_PARKING_COMFORT:
+                click(c, root, R.id.chip_parking_comfort, WidgetsCommon.PARKING_COMFORT_TOGGLE);
                 break;
             case WidgetsCommon.SIZE_HEATING:
                 click(c, root, R.id.chip_front_max_defrost, WidgetsCommon.FRONT_MAX_DEFROST_TOGGLE);
@@ -569,10 +599,14 @@ final class OverlayWidgetViews {
     private static void updateMute(Context c, View root) {
         boolean muted = SystemControls.isMuted(c);
         Context theme = themeContext(c);
+        ClimateWidgetIcons icons = ClimateWidgetIcons.forOverlay(c, root,
+                WidgetsCommon.SIZE_MUTE);
         View chip = root.findViewById(R.id.chip_mute);
-        if (chip != null) {
-            chip.setBackgroundResource(WidgetAppearance.chipBackground(theme,
-                    Prefs.widgetBgOpacity(c) < 10, muted, WidgetAppearance.ACCENT_RED));
+        if (chip != null) chip.setBackgroundResource(0);
+        View buttonBg = root.findViewById(R.id.widget_button_bg_layer);
+        if (buttonBg != null) {
+            buttonBg.setBackgroundResource(icons.muteButtonBackground(muted,
+                    OverlayBackground.isTransparent(c, WidgetsCommon.SIZE_MUTE)));
         }
         View image = root.findViewById(R.id.img_mute);
         if (image instanceof ImageView) {
@@ -658,13 +692,116 @@ final class OverlayWidgetViews {
         }
     }
 
-    private static void clickPlayer(View root) {
+    private static void updateScenarios(Context c, View root) {
+        View rawContainer = root.findViewById(R.id.scenarios_container);
+        if (!(rawContainer instanceof LinearLayout)) return;
+        LinearLayout container = (LinearLayout) rawContainer;
+        View empty = root.findViewById(R.id.scenarios_widget_empty);
+        List<Scenario> scenarios = ScenarioStore.load(c);
+        StringBuilder signature = new StringBuilder();
+        for (Scenario scenario : scenarios) {
+            signature.append(scenario.id).append(':')
+                    .append(scenario.enabled).append(':')
+                    .append(scenario.name).append(';');
+        }
+        String value = signature.toString();
+        if (value.equals(container.getTag())) return;
+        container.setTag(value);
+        container.removeAllViews();
+        if (empty != null) {
+            empty.setVisibility(scenarios.isEmpty() ? View.VISIBLE : View.GONE);
+        }
+        LayoutInflater inflater = LayoutInflater.from(c);
+        for (Scenario scenario : scenarios) {
+            View row = inflater.inflate(R.layout.item_scenario_widget, container, false);
+            TextView name = row.findViewById(R.id.scenarioWidgetName);
+            TextView state = row.findViewById(R.id.scenarioWidgetState);
+            if (name != null) name.setText(scenario.name);
+            if (state != null) {
+                boolean on = scenario.enabled;
+                state.setText(on ? R.string.scenarios_widget_on : R.string.scenarios_widget_off);
+                state.setTextColor(c.getColor(on ? R.color.wg_blue_light : R.color.wg_muted));
+            }
+            row.setOnClickListener(v -> {
+                scenario.enabled = !scenario.enabled;
+                ScenarioStore.save(c, scenarios);
+                ScenarioService.sync(c);
+                container.setTag(null);
+                updateScenarios(c, root);
+            });
+            container.addView(row);
+        }
+    }
+
+    private static void updateProfiles(Context c, View root) {
+        View rawContainer = root.findViewById(R.id.profiles_container);
+        if (!(rawContainer instanceof LinearLayout)) return;
+        LinearLayout container = (LinearLayout) rawContainer;
+        List<ProfileStore.Profile> profiles = ProfileStore.forWidget(c);
+        String activeId = ProfileStore.activeId(c);
+        StringBuilder signature = new StringBuilder(activeId).append('|');
+        for (ProfileStore.Profile profile : profiles) {
+            signature.append(profile.id).append(':').append(profile.name).append(';');
+        }
+        String value = signature.toString();
+        if (value.equals(container.getTag())) return;
+        container.setTag(value);
+        container.removeAllViews();
+        View empty = root.findViewById(R.id.profiles_widget_empty);
+        Context theme = themeContext(c);
+        View title = root.findViewById(R.id.widget_title);
+        if (title instanceof TextView) {
+            ((TextView) title).setTextColor(theme.getColor(R.color.wg_text2));
+        }
+        if (empty instanceof TextView) {
+            ((TextView) empty).setTextColor(theme.getColor(R.color.wg_text2));
+        }
+        if (empty != null) {
+            empty.setVisibility(profiles.isEmpty() ? View.VISIBLE : View.GONE);
+        }
+        if (profiles.isEmpty()) return;
+        boolean transparent = OverlayBackground.isTransparent(c, WidgetsCommon.SIZE_PROFILES);
+        LayoutInflater inflater = LayoutInflater.from(c);
+        for (final ProfileStore.Profile profile : profiles) {
+            View row = inflater.inflate(R.layout.item_profile_widget, container, false);
+            TextView name = row.findViewById(R.id.profileWidgetName);
+            TextView state = row.findViewById(R.id.profileWidgetState);
+            boolean active = profile.id.equals(activeId);
+            if (name != null) {
+                name.setText(profile.name);
+                name.setTextColor(theme.getColor(R.color.wg_text));
+            }
+            if (state != null) {
+                state.setText(active ? R.string.profiles_widget_active
+                        : R.string.profiles_widget_switch);
+                state.setTextColor(theme.getColor(active
+                        ? R.color.wg_blue_light : R.color.wg_text2));
+            }
+            row.setBackgroundResource(WidgetAppearance.chipBackground(c, transparent, active,
+                    WidgetAppearance.ACCENT_BLUE));
+            row.setOnClickListener(v -> {
+                if (ProfileStore.apply(c, profile.id)) {
+                    OverlayWidgetService.requestUpdate(c);
+                }
+            });
+            container.addView(row);
+        }
+    }
+
+    private static void clickPlayer(Context c, View root) {
         View prev = root.findViewById(R.id.btn_player_prev);
-        if (prev != null) prev.setOnClickListener(v -> MediaSessionWatcher.previous());
+        if (prev != null) prev.setOnClickListener(v -> MediaSessionWatcher.previous(c));
         View play = root.findViewById(R.id.btn_player_play);
-        if (play != null) play.setOnClickListener(v -> MediaSessionWatcher.togglePlayPause());
+        if (play != null) play.setOnClickListener(v -> MediaSessionWatcher.togglePlayPause(c));
         View next = root.findViewById(R.id.btn_player_next);
-        if (next != null) next.setOnClickListener(v -> MediaSessionWatcher.next());
+        if (next != null) next.setOnClickListener(v -> MediaSessionWatcher.next(c));
+        View.OnClickListener open = v -> MediaSessionWatcher.launchCurrentPlayer(c);
+        View art = root.findViewById(R.id.img_player_art);
+        if (art != null) art.setOnClickListener(open);
+        View title = root.findViewById(R.id.tv_player_title);
+        if (title != null) title.setOnClickListener(open);
+        View artist = root.findViewById(R.id.tv_player_artist);
+        if (artist != null) artist.setOnClickListener(open);
     }
 
     private static void updateVerticalVent(Context c, View root) {
@@ -773,7 +910,10 @@ final class OverlayWidgetViews {
     private static void openLock(Context c) {
         try {
             Intent intent = new Intent(c, LockActivity.class)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
+                            | Intent.FLAG_ACTIVITY_CLEAR_TOP
+                            | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT
+                            | Intent.FLAG_ACTIVITY_SINGLE_TOP);
             c.startActivity(intent);
         } catch (Throwable t) {
             LogStore.add(c, "lock overlay open failed: " + t);
@@ -843,6 +983,26 @@ final class OverlayWidgetViews {
                 c.getString(R.string.widget_name_wheel_heat));
     }
 
+    private static void updateParkingComfort(Context c, View root) {
+        Boolean active = WidgetsCommon.readParkingComfort();
+        ClimateWidgetIcons icons = ClimateWidgetIcons.forOverlay(c, root,
+                WidgetsCommon.SIZE_PARKING_COMFORT);
+        standaloneToggle(c, root, icons, R.id.chip_parking_comfort, R.id.txt_parking_comfort,
+                Boolean.TRUE.equals(active), false,
+                c.getString(R.string.widget_name_parking_comfort));
+    }
+
+    private static void updateSeatPassenger(Context c, View root) {
+        Integer level = WidgetsCommon.readSeatHeat(4);
+        ClimateWidgetIcons icons = ClimateWidgetIcons.forOverlay(c, root,
+                WidgetsCommon.SIZE_SEAT_PASSENGER);
+        icons.seatPassenger(level);
+        String label = c.getString(R.string.wg_heat_seat_passenger)
+                + (level == null ? " -" : " " + level);
+        standaloneToggle(c, root, icons, R.id.chip_seat_passenger_heat,
+                R.id.txt_seat_passenger_heat, level != null && level > 0, false, label);
+    }
+
     private static void updateWindshieldHeat(Context c, View root) {
         Boolean state = WidgetsCommon.readWindshieldHeat();
         ClimateWidgetIcons icons = ClimateWidgetIcons.forOverlay(c, root, WidgetsCommon.SIZE_WINDSHIELD_HEAT);
@@ -861,6 +1021,7 @@ final class OverlayWidgetViews {
                 android.graphics.Typeface.NORMAL);
         SafeClockView time = root.findViewById(R.id.clockTime);
         ClockWidgetProvider.applyTimeFormat(time);
+        if (time != null) time.refreshNow();
         time.setTextColor(color);
         time.setTypeface(typeface);
         float timeSize = large ? ClockWidgetProvider.LARGE_TIME_TEXT_SP : ClockWidgetProvider.TIME_TEXT_SP;
@@ -924,12 +1085,16 @@ final class OverlayWidgetViews {
             humidityText = humidity + "%";
         }
         text(root, R.id.wg_climate_humidity, humidityText);
+        Float target = WidgetsCommon.readTemp(c);
         text(root, R.id.wg_climate_target_value,
-                String.format(Locale.US, "%.0f°", Prefs.climateTarget(c)));
+                target == null || Float.isNaN(target) ? "--"
+                        : String.format(Locale.US, "%.0f°", target));
 
         String status;
         if (!enabled) {
-            status = c.getString(R.string.wg_climate_off);
+            // Автоклимат выключен: показываем живую температуру салона с датчика,
+            // цель — штатного климата; кнопки +/- управляют климатом вручную.
+            status = c.getString(R.string.wg_climate_manual);
         } else if (!fresh) {
             status = c.getString(R.string.wg_climate_wait);
         } else {

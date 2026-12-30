@@ -11,15 +11,18 @@
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
     <uses-permission android:name="android.permission.MEDIA_CONTENT_CONTROL" />
+    <uses-permission android:name="android.permission.INJECT_EVENTS" />
     <uses-permission android:name="ecarx.oem.permission.OPENAPI_MEDIACENTER_PERMISSION" />
-    <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <uses-permission android:name="android.permission.WRITE_SETTINGS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.READ_PHONE_STATE" />
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <uses-permission android:name="android.permission.CALL_PHONE" />
+    <uses-permission android:name="android.permission.READ_CONTACTS" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.REBOOT" />
     <uses-permission android:name="android.permission.DEVICE_POWER" />
@@ -39,6 +42,12 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.DELETE_PACKAGES" />
+    <uses-permission android:name="android.permission.INSTALL_GRANT_RUNTIME_PERMISSIONS" />
+    <uses-permission android:name="android.permission.GRANT_RUNTIME_PERMISSIONS" />
+    <uses-permission android:name="android.permission.UPDATE_APP_OPS_STATS" />
+    <uses-permission android:name="android.permission.MANAGE_APP_OPS_MODES" />
+    <uses-permission android:name="android.permission.READ_LOGS" />
+    <uses-permission android:name="android.permission.MANAGE_ACTIVITY_STACKS" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
     <uses-permission android:name="android.permission.BLUETOOTH" />
@@ -96,6 +105,15 @@
             android:exported="false"
             android:launchMode="singleTop"
             android:screenOrientation="landscape"
+            android:taskAffinity="com.ex2tools.iv.lock"
+            android:theme="@style/Theme.EX2ToolsIV.Lock" />
+
+        <activity
+            android:name=".ui.ScreenCleanActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleTop"
+            android:screenOrientation="landscape"
             android:theme="@style/Theme.EX2ToolsIV.Lock" />
 
         <activity
@@ -147,6 +165,10 @@
         </receiver>
 
         <receiver
+            android:name=".scenarios.ScenarioTimeReceiver"
+            android:exported="false" />
+
+        <receiver
             android:name=".status.WifiActionReceiver"
             android:exported="false" />
 
@@ -170,9 +192,18 @@
             android:foregroundServiceType="dataSync" />
 
         <service android:name=".voice.SteeringKeysService" android:exported="false" />
+        <service
+            android:name=".voice.VoiceService"
+            android:exported="false"
+            android:foregroundServiceType="microphone" />
 
         <service
             android:name=".service.CabinClimateService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+
+        <service
+            android:name=".engine.EngineSoundService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
 
@@ -198,17 +229,17 @@
             android:foregroundServiceType="dataSync" />
 
         <service
-            android:name=".voice.VoiceService"
-            android:exported="false"
-            android:foregroundServiceType="microphone" />
-
-        <service
             android:name=".service.DriveRegenWatchService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
 
         <service
             android:name=".lock.AutoLockService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+
+        <service
+            android:name=".widgets.ParkingComfortService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
 
@@ -236,6 +267,15 @@
             android:foregroundServiceType="dataSync" />
 
         <service
+            android:name=".split.SplitScreenService"
+            android:exported="false" />
+
+        <service
+            android:name=".webui.WebUiService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+
+        <service
             android:name=".tasks.TaskManagerButtonService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
@@ -258,6 +298,11 @@
 
         <service
             android:name=".status.TripResetService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+
+        <service
+            android:name=".journey.JourneyService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
 
@@ -346,6 +391,20 @@
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_info_wheel_heat" />
+        </receiver>
+        <receiver android:name=".widgets.SeatPassengerHeatWidgetProvider" android:exported="true"
+            android:label="@string/widget_name_seat_passenger_heat">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_info_seat_passenger_heat" />
+        </receiver>
+        <receiver android:name=".widgets.ParkingComfortWidgetProvider" android:exported="true"
+            android:label="@string/widget_name_parking_comfort">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_info_parking_comfort" />
         </receiver>
         <receiver android:name=".widgets.RecircWidgetProvider" android:exported="true"
             android:label="@string/widget_name_recirc">
@@ -438,6 +497,12 @@
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_info_cpu" />
+        </receiver>
+        <receiver android:name=".widgets.ProfilesWidgetProvider" android:exported="true" android:label="@string/widget_name_profiles">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_info_profiles" />
         </receiver>
         <receiver android:name=".widgets.VolumeWidgetProvider" android:exported="true" android:label="@string/widget_name_volume">
             <intent-filter>

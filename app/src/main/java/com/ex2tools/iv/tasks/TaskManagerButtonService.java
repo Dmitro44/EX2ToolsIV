@@ -23,6 +23,9 @@ import com.ex2tools.iv.R;
 
 public final class TaskManagerButtonService extends Service {
 
+    private static volatile boolean screenCleanHidden;
+    private static volatile TaskManagerButtonService active;
+
     private WindowManager windowManager;
     private ImageView button;
     private WindowManager.LayoutParams lp;
@@ -55,9 +58,24 @@ public final class TaskManagerButtonService extends Service {
         else stop(c);
     }
 
+    public static void setScreenCleanHidden(boolean hidden) {
+        screenCleanHidden = hidden;
+        TaskManagerButtonService service = active;
+        if (service != null) service.applyScreenCleanHidden();
+    }
+
+    private void applyScreenCleanHidden() {
+        if (screenCleanHidden && panel != null) {
+            panel.dismiss();
+            panel = null;
+        }
+        if (button != null) button.setVisibility(screenCleanHidden ? View.GONE : View.VISIBLE);
+    }
+
     @Override
     public void onCreate() {
         super.onCreate();
+        active = this;
         startForeground(NotificationHelper.ID_TASK_BUTTON,
                 NotificationHelper.taskButton(this));
         windowManager = (WindowManager) getSystemService(WINDOW_SERVICE);
@@ -136,6 +154,7 @@ public final class TaskManagerButtonService extends Service {
             });
 
             windowManager.addView(button, lp);
+            if (screenCleanHidden) button.setVisibility(View.GONE);
         } catch (Throwable t) {
             LogStore.add(this, "task button add failed: " + t);
             stopSelf();
@@ -143,6 +162,7 @@ public final class TaskManagerButtonService extends Service {
     }
 
     private void togglePanel() {
+        if (screenCleanHidden) return;
         if (panel != null && panel.isShowing()) {
             panel.dismiss();
             panel = null;
@@ -167,6 +187,7 @@ public final class TaskManagerButtonService extends Service {
 
     @Override
     public void onDestroy() {
+        if (active == this) active = null;
         if (panel != null) {
             panel.dismiss();
             panel = null;

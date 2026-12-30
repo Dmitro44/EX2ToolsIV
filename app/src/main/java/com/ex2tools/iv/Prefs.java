@@ -178,6 +178,14 @@ public final class Prefs {
         get(c).edit().putBoolean("ttl_65_ativo", value).apply();
     }
 
+    public static boolean videoDriver(Context c) {
+        return get(c).getBoolean("video_driver_enabled", false);
+    }
+
+    public static void setVideoDriver(Context c, boolean value) {
+        get(c).edit().putBoolean("video_driver_enabled", value).apply();
+    }
+
     /** Replaces the stock temperature slider with digits on the system bar and in Climate. */
     public static boolean hvacDigital(Context c) {
         return get(c).getBoolean("hvac_digital_temp", false);
@@ -219,6 +227,22 @@ public final class Prefs {
 
     public static void setLockStatusBar(Context c, boolean value) {
         get(c).edit().putBoolean("lock_status_bar", value).apply();
+    }
+
+    public static boolean lockBottomBar(Context c) {
+        return get(c).getBoolean("lock_bottom_bar", false);
+    }
+
+    public static void setLockBottomBar(Context c, boolean value) {
+        get(c).edit().putBoolean("lock_bottom_bar", value).apply();
+    }
+
+    public static boolean lockMusicTitle(Context c) {
+        return get(c).getBoolean("lock_music_title", false);
+    }
+
+    public static void setLockMusicTitle(Context c, boolean value) {
+        get(c).edit().putBoolean("lock_music_title", value).apply();
     }
 
     public static List<String> autoLockExcludedApps(Context c) {
@@ -279,8 +303,32 @@ public final class Prefs {
         return get(c).getBoolean("status_brightness_enabled", false);
     }
 
+    public static boolean statusAux12v(Context c) {
+        return get(c).getBoolean("status_aux12v_enabled", false);
+    }
+
+    public static void setStatusAux12v(Context c, boolean value) {
+        get(c).edit().putBoolean("status_aux12v_enabled", value).apply();
+    }
+
+    public static boolean statusBatteryTenths(Context c) {
+        return get(c).getBoolean("status_battery_tenths", false);
+    }
+
+    public static void setStatusBatteryTenths(Context c, boolean value) {
+        get(c).edit().putBoolean("status_battery_tenths", value).apply();
+    }
+
     public static boolean statusTemp(Context c) {
         return get(c).getBoolean("status_temp_ext_enabled", false);
+    }
+
+    public static boolean statusDate(Context c) {
+        return get(c).getBoolean("status_date_enabled", false);
+    }
+
+    public static void setStatusDate(Context c, boolean value) {
+        setStatus(c, "status_date_enabled", value);
     }
 
     public static boolean statusTotalKm(Context c) {
@@ -292,11 +340,97 @@ public final class Prefs {
     }
 
     public static boolean statusAny(Context c) {
-        return statusBrightness(c) || statusHasPeriodicIcons(c) || statusOverlayToggle(c);
+        return statusBrightness(c) || statusHasPeriodicIcons(c) || statusOverlayToggle(c)
+                || statusSplit(c);
+    }
+
+    public static boolean statusCpu(Context c) {
+        return get(c).getBoolean("status_cpu_enabled", false);
+    }
+
+    public static void setStatusCpu(Context c, boolean value) {
+        get(c).edit().putBoolean("status_cpu_enabled", value).apply();
     }
 
     public static boolean statusOverlayToggle(Context c) {
         return get(c).getBoolean("status_overlay_toggle_enabled", false);
+    }
+
+    public static boolean statusSplit(Context c) {
+        return get(c).getBoolean("status_split_enabled", false);
+    }
+
+    public static void setStatusSplit(Context c, boolean value) {
+        get(c).edit().putBoolean("status_split_enabled", value).apply();
+    }
+
+    public static String splitLastLeft(Context c) {
+        return get(c).getString("split_last_left", "");
+    }
+
+    public static String splitLastRight(Context c) {
+        return get(c).getString("split_last_right", "");
+    }
+
+    public static void setSplitLastPair(Context c, String left, String right) {
+        get(c).edit().putString("split_last_left", left == null ? "" : left)
+                .putString("split_last_right", right == null ? "" : right).apply();
+    }
+
+    /** Boundary position as a fraction of screen width (0.25..0.75). */
+    public static float splitRatio(Context c) {
+        return Math.max(0.25f, Math.min(0.75f,
+                get(c).getFloat("split_boundary_ratio", 0.5f)));
+    }
+
+    public static void setSplitRatio(Context c, float value) {
+        get(c).edit().putFloat("split_boundary_ratio",
+                Math.max(0.25f, Math.min(0.75f, value))).apply();
+    }
+
+    /** Порядок карточек «Обзора» через запятую (battery,range,volt,...). */
+    public static String overviewOrder(Context c) {
+        String value = get(c).getString("overview_order", "");
+        return value == null ? "" : value;
+    }
+
+    public static void setOverviewOrder(Context c, String value) {
+        get(c).edit().putString("overview_order", value == null ? "" : value).apply();
+    }
+
+    /** Скрытые карточки «Обзора» (множество ключей). */
+    public static Set<String> overviewHidden(Context c) {
+        Set<String> value = get(c).getStringSet("overview_hidden", null);
+        return value == null ? new LinkedHashSet<>() : new LinkedHashSet<>(value);
+    }
+
+    public static void setOverviewHidden(Context c, Set<String> hidden) {
+        Set<String> copy = hidden == null ? new LinkedHashSet<>() : new LinkedHashSet<>(hidden);
+        get(c).edit().putStringSet("overview_hidden", copy).apply();
+    }
+
+    public static boolean statusDockEnabled(Context c) {
+        return get(c).getBoolean("status_dock_enabled", false);
+    }
+
+    public static void setStatusDockEnabled(Context c, boolean value) {
+        get(c).edit().putBoolean("status_dock_enabled", value).apply();
+    }
+
+    public static int statusDockSlots(Context c) {
+        return Math.max(4, Math.min(12, get(c).getInt("status_dock_slots", 12)));
+    }
+
+    public static void setStatusDockSlots(Context c, int value) {
+        get(c).edit().putInt("status_dock_slots", Math.max(4, Math.min(12, value))).apply();
+    }
+
+    public static int statusBarAlpha(Context c) {
+        return Math.max(0, Math.min(100, get(c).getInt("status_bar_alpha", 100)));
+    }
+
+    public static void setStatusBarAlpha(Context c, int value) {
+        get(c).edit().putInt("status_bar_alpha", Math.max(0, Math.min(100, value))).apply();
     }
 
     public static void setStatusOverlayToggle(Context c, boolean value) {
@@ -305,7 +439,8 @@ public final class Prefs {
 
     public static boolean statusHasPeriodicIcons(Context c) {
         return statusWifi(c) || statusBattery(c) || statusTemp(c)
-                || statusTotalKm(c) || statusTripKm(c);
+                || statusTotalKm(c) || statusTripKm(c) || statusBrightness(c)
+                || statusAux12v(c) || statusCpu(c);
     }
 
     public static int statusBrightnessPct(Context c) {
@@ -363,6 +498,14 @@ public final class Prefs {
                 return statusTripKm(c);
             case "brightness":
                 return statusBrightness(c);
+            case "aux12v":
+                return statusAux12v(c);
+            case "cpu":
+                return statusCpu(c);
+            case "overlay":
+                return statusOverlayToggle(c);
+            case "split":
+                return statusSplit(c);
             default:
                 return false;
         }
@@ -370,7 +513,8 @@ public final class Prefs {
 
     public static List<String> statusOrder(Context c) {
         List<String> out = readList(get(c).getString("status_order", "[]"));
-        String[] keys = {"wifi", "battery", "temp", "total", "trip", "brightness"};
+        String[] keys = {"temp", "trip", "aux12v", "cpu", "brightness", "wifi", "battery",
+                "total", "overlay", "split"};
         for (String key : keys) {
             if (statusEnabled(c, key) && !out.contains(key)) out.add(key);
         }
@@ -501,6 +645,22 @@ public final class Prefs {
 
     public static void setTaskPos(Context c, int x, int y) {
         get(c).edit().putInt("task_x", x).putInt("task_y", y).apply();
+    }
+
+    public static boolean keepMusicApps(Context c) {
+        return get(c).getBoolean("keep_music_apps", true);
+    }
+
+    public static void setKeepMusicApps(Context c, boolean value) {
+        get(c).edit().putBoolean("keep_music_apps", value).apply();
+    }
+
+    public static String launcherWhitelistDigest(Context c) {
+        return get(c).getString("launcher_whitelist_digest", "");
+    }
+
+    public static void setLauncherWhitelistDigest(Context c, String value) {
+        get(c).edit().putString("launcher_whitelist_digest", value == null ? "" : value).apply();
     }
 
     public static Set<String> lockedApps(Context c) {
@@ -846,6 +1006,15 @@ public final class Prefs {
 
     public static void setWidgetTitles(Context c, boolean enabled) {
         get(c).edit().putBoolean("widget_titles", enabled).apply();
+    }
+
+    /** «Подогреть размеры климата»: температура 420dp, обогревы 420×240dp (из форка). */
+    public static boolean climateFitSizes(Context c) {
+        return get(c).getBoolean("widgets_climate_fit", false);
+    }
+
+    public static void setClimateFitSizes(Context c, boolean enabled) {
+        get(c).edit().putBoolean("widgets_climate_fit", enabled).apply();
     }
 
     public static boolean climateIconLabels(Context c) {
@@ -1298,15 +1467,16 @@ public final class Prefs {
 
     // --- климат-контроль и внешний датчик ---
 
-    /** Показывать тестовый климат-контроль в интерфейсе. По умолчанию скрыт. */
+    /** Показывать вкладку «Климат-контроль» в меню (не включает сам автоклимат). */
     public static boolean climateUiVisible(Context c) {
-        return get(c).getBoolean("climate_ui_visible", false);
+        return get(c).getBoolean("climate_ui_visible", true);
     }
 
     public static void setClimateUiVisible(Context c, boolean value) {
         get(c).edit().putBoolean("climate_ui_visible", value).apply();
     }
 
+    /** Автоматический климат-контроль (термостат). Выключен — ручное управление. */
     public static boolean climateEnabled(Context c) {
         return get(c).getBoolean("climate_enabled", false);
     }
@@ -1361,6 +1531,30 @@ public final class Prefs {
 
     public static void setWindowFollowDoor(Context c, boolean value) {
         get(c).edit().putBoolean("window_follow_door", value).apply();
+    }
+
+    public static int windowFollowPercent(Context c) {
+        return Math.max(1, Math.min(100, get(c).getInt("window_follow_percent", 10)));
+    }
+
+    public static void setWindowFollowPercent(Context c, int value) {
+        get(c).edit().putInt("window_follow_percent", Math.max(1, Math.min(100, value))).apply();
+    }
+
+    public static boolean windowFollowOpposite(Context c) {
+        return get(c).getBoolean("window_follow_opposite", false);
+    }
+
+    public static void setWindowFollowOpposite(Context c, boolean value) {
+        get(c).edit().putBoolean("window_follow_opposite", value).apply();
+    }
+
+    public static boolean windowFollowFrontOnly(Context c) {
+        return get(c).getBoolean("window_follow_front_only", false);
+    }
+
+    public static void setWindowFollowFrontOnly(Context c, boolean value) {
+        get(c).edit().putBoolean("window_follow_front_only", value).apply();
     }
 
     public static boolean comfortRestore(Context c) {        return get(c).getBoolean("comfort_restore", false);
@@ -1428,6 +1622,241 @@ public final class Prefs {
 
     public static long sensorAt(Context c) {
         return get(c).getLong("sensor_at", 0L);
+    }
+
+    // --- Термостат (2.5.13+): модель «печка как актуатор» + Авто/Гибкий ---
+
+    /** 0 — Авто (алгоритм сам управляет), 1 — Гибкий (правила пользователя). */
+    public static int climateMode(Context c) {
+        return Math.max(0, Math.min(1, get(c).getInt("climate_mode", 0)));
+    }
+
+    public static void setClimateMode(Context c, int value) {
+        get(c).edit().putInt("climate_mode", Math.max(0, Math.min(1, value))).apply();
+    }
+
+    /** Точность поддержания, °C: 0.3 / 0.5 / 1.0. */
+    public static float climateTolerance(Context c) {
+        float v = get(c).getFloat("climate_tolerance", 0.5f);
+        return v < 0.2f || v > 2.0f ? 0.5f : v;
+    }
+
+    public static void setClimateTolerance(Context c, float value) {
+        get(c).edit().putFloat("climate_tolerance", value).apply();
+    }
+
+    /** Порог быстрого нагрева/охлаждения, °C. */
+    public static float climateBoostDelta(Context c) {
+        float v = get(c).getFloat("climate_boost_delta", 3.0f);
+        return v < 1.0f || v > 10.0f ? 3.0f : v;
+    }
+
+    public static void setClimateBoostDelta(Context c, float value) {
+        get(c).edit().putFloat("climate_boost_delta", value).apply();
+    }
+
+    /** Цифра штатного климата, при которой печка не греет (холодный обдув). */
+    public static int climateDialOff(Context c) {
+        return Math.max(17, Math.min(30, get(c).getInt("climate_dial_off", 23)));
+    }
+
+    public static void setClimateDialOff(Context c, int value) {
+        get(c).edit().putInt("climate_dial_off", Math.max(17, Math.min(30, value))).apply();
+    }
+
+    /** Максимальная цифра печки (максимальный нагрев). */
+    public static int climateDialMax(Context c) {
+        return Math.max(24, Math.min(32, get(c).getInt("climate_dial_max", 31)));
+    }
+
+    public static void setClimateDialMax(Context c, int value) {
+        get(c).edit().putInt("climate_dial_max", Math.max(24, Math.min(32, value))).apply();
+    }
+
+    /** Что делать при достижении цели: 0 держать (авто), 1 −1 ступень, 2 −2 ступени, 3 печка выкл. */
+    public static int climateHoldAction(Context c) {
+        return Math.max(0, Math.min(3, get(c).getInt("climate_hold_action", 0)));
+    }
+
+    public static void setClimateHoldAction(Context c, int value) {
+        get(c).edit().putInt("climate_hold_action", Math.max(0, Math.min(3, value))).apply();
+    }
+
+    /** Выученная/заданная ступень удержания 0..5 (−1 — ещё не выучена). */
+    public static int climateHoldLevel(Context c) {
+        return Math.max(-1, Math.min(5, get(c).getInt("climate_hold_level", -1)));
+    }
+
+    public static void setClimateHoldLevel(Context c, int value) {
+        get(c).edit().putInt("climate_hold_level", Math.max(-1, Math.min(5, value))).apply();
+    }
+
+    /** Гибкий режим: обдув 0 авто, 1 лицо, 2 ноги, 3 лицо+ноги, 4 стекло, 6 ноги+стекло. */
+    public static int climateFlexVent(Context c) {
+        return get(c).getInt("climate_flex_vent", 0);
+    }
+
+    public static void setClimateFlexVent(Context c, int value) {
+        get(c).edit().putInt("climate_flex_vent", value).apply();
+    }
+
+    /** Обдув в поддержании; -1/не задано — наследует общий (быстрый) обдув. */
+    public static int climateFlexVentHold(Context c) {
+        int v = get(c).getInt("climate_flex_vent_hold", -1);
+        if (v < 0) v = climateFlexVent(c);
+        if (!(v == 0 || v == 1 || v == 2 || v == 3 || v == 4 || v == 6 || v == 7 || v == 8)) {
+            v = 0;
+        }
+        return v;
+    }
+
+    public static void setClimateFlexVentHold(Context c, int value) {
+        get(c).edit().putInt("climate_flex_vent_hold", value).apply();
+    }
+
+    /** Запрет активного охлаждения/AC после перегрева (зимний режим, «Гибкий»). */
+    public static boolean climateNoCooling(Context c) {
+        return get(c).getBoolean("climate_no_cooling", false);
+    }
+
+    public static void setClimateNoCooling(Context c, boolean value) {
+        get(c).edit().putBoolean("climate_no_cooling", value).apply();
+    }
+
+    /** Гибкий режим: вентилятор 0 авто, 1..7 фиксированный. */
+    public static int climateFlexFan(Context c) {
+        return Math.max(0, Math.min(7, get(c).getInt("climate_flex_fan", 0)));
+    }
+
+    public static void setClimateFlexFan(Context c, int value) {
+        get(c).edit().putInt("climate_flex_fan", Math.max(0, Math.min(7, value))).apply();
+    }
+
+    /** AC: 0 авто, 1 всегда вкл, 2 всегда выкл. */
+    public static int climateAcMode(Context c) {
+        return Math.max(0, Math.min(2, get(c).getInt("climate_ac_mode", 0)));
+    }
+
+    public static void setClimateAcMode(Context c, int value) {
+        get(c).edit().putInt("climate_ac_mode", Math.max(0, Math.min(2, value))).apply();
+    }
+
+    /** Рециркуляция: 0 авто, 1 всегда вкл, 2 всегда выкл. */
+    public static int climateRecircMode(Context c) {
+        return Math.max(0, Math.min(2, get(c).getInt("climate_recirc_mode", 0)));
+    }
+
+    public static void setClimateRecircMode(Context c, int value) {
+        get(c).edit().putInt("climate_recirc_mode", Math.max(0, Math.min(2, value))).apply();
+    }
+
+    /** Влажность салона (%), при которой в авто-режиме включается AC при нагреве. */
+    public static int climateHumidityAc(Context c) {
+        return Math.max(30, Math.min(90, get(c).getInt("climate_humidity_ac", 60)));
+    }
+
+    public static void setClimateHumidityAc(Context c, int value) {
+        get(c).edit().putInt("climate_humidity_ac", Math.max(30, Math.min(90, value))).apply();
+    }
+
+    /** Влажность салона (%), выше которой рециркуляция выключается. */
+    public static int climateHumidityRecirc(Context c) {
+        return Math.max(30, Math.min(85, get(c).getInt("climate_humidity_recirc", 55)));
+    }
+
+    public static void setClimateHumidityRecirc(Context c, int value) {
+        get(c).edit().putInt("climate_humidity_recirc", Math.max(30, Math.min(85, value))).apply();
+    }
+
+    /** Периодический забор свежего воздуха при рециркуляции, минут (0 — выкл). */
+    public static int climateFreshMin(Context c) {
+        int v = get(c).getInt("climate_fresh_min", 10);
+        return v <= 0 ? 0 : Math.max(3, Math.min(30, v));
+    }
+
+    public static void setClimateFreshMin(Context c, int value) {
+        get(c).edit().putInt("climate_fresh_min", value <= 0 ? 0 : Math.max(3, Math.min(30, value))).apply();
+    }
+
+    /** Максимальный вентилятор в быстром режиме (4..7). */
+    public static int climateBoostFan(Context c) {
+        return Math.max(3, Math.min(7, get(c).getInt("climate_boost_fan", 6)));
+    }
+
+    public static void setClimateBoostFan(Context c, int value) {
+        get(c).edit().putInt("climate_boost_fan", Math.max(3, Math.min(7, value))).apply();
+    }
+
+    // --- Engine Sound (2.5.13+): офлайн-синтез звука двигателя в салон ---
+
+    public static boolean engineSoundEnabled(Context c) {
+        return get(c).getBoolean("engine_sound_enabled", false);
+    }
+
+    public static void setEngineSoundEnabled(Context c, boolean enabled) {
+        get(c).edit().putBoolean("engine_sound_enabled", enabled).apply();
+    }
+
+    /** Профиль: 0 V8, 1 V12, 2 GT3, 3 Электро. */
+    public static int engineSoundProfile(Context c) {
+        return Math.max(0, Math.min(3, get(c).getInt("engine_sound_profile", 0)));
+    }
+
+    public static void setEngineSoundProfile(Context c, int profile) {
+        get(c).edit().putInt("engine_sound_profile", Math.max(0, Math.min(3, profile))).apply();
+    }
+
+    /** Громкость 0..100 (независимо от громкости магнитолы). */
+    public static int engineSoundVolume(Context c) {
+        return Math.max(0, Math.min(100, get(c).getInt("engine_sound_volume", 50)));
+    }
+
+    public static void setEngineSoundVolume(Context c, int volume) {
+        get(c).edit().putInt("engine_sound_volume", Math.max(0, Math.min(100, volume))).apply();
+    }
+
+    // --- Локальный веб-интерфейс / PWA (только локальная сеть) ---
+
+    public static final int WEB_UI_DEFAULT_PORT = 8765;
+
+    public static boolean webUiEnabled(Context c) {
+        return get(c).getBoolean("web_ui_enabled", false);
+    }
+
+    public static void setWebUiEnabled(Context c, boolean enabled) {
+        get(c).edit().putBoolean("web_ui_enabled", enabled).apply();
+    }
+
+    public static int webUiPort(Context c) {
+        int port = get(c).getInt("web_ui_port", WEB_UI_DEFAULT_PORT);
+        return port >= 1024 && port <= 65000 ? port : WEB_UI_DEFAULT_PORT;
+    }
+
+    public static void setWebUiPort(Context c, int port) {
+        get(c).edit().putInt("web_ui_port", Math.max(1024, Math.min(65000, port))).apply();
+    }
+
+    public static synchronized String webUiToken(Context c) {
+        String token = get(c).getString("web_ui_token", "");
+        if (token == null || token.length() < 16) {
+            token = newWebUiToken();
+            get(c).edit().putString("web_ui_token", token).apply();
+        }
+        return token;
+    }
+
+    public static synchronized String regenerateWebUiToken(Context c) {
+        String token = newWebUiToken();
+        get(c).edit().putString("web_ui_token", token).apply();
+        return token;
+    }
+
+    private static String newWebUiToken() {
+        byte[] data = new byte[16];
+        new java.security.SecureRandom().nextBytes(data);
+        StringBuilder sb = new StringBuilder(data.length * 2);
+        for (byte b : data) sb.append(String.format(java.util.Locale.US, "%02x", b & 0xff));
+        return sb.toString();
     }
 
     public static String toJson(Object... pairs) {

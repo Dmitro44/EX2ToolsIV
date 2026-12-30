@@ -26,6 +26,7 @@ final class PlaybackInfoBinder extends Binder {
     private long duration;
     private int status;
     private Uri artwork;
+    private PendingIntent launchIntent;
 
     PlaybackInfoBinder(String ownerPackage) {
         this.ownerPackage = ownerPackage;
@@ -68,6 +69,10 @@ final class PlaybackInfoBinder extends Binder {
         artwork = value;
     }
 
+    void setLaunchIntent(PendingIntent value) {
+        launchIntent = value;
+    }
+
     @Override
     public boolean onTransact(int code, Parcel data, Parcel reply, int flags)
             throws RemoteException {
@@ -78,7 +83,7 @@ final class PlaybackInfoBinder extends Binder {
         switch (code) {
             case 1:   // getLaunchIntent
                 reply.writeNoException();
-                writePendingIntent(reply, null);
+                writePendingIntent(reply, launchIntent);
                 return true;
             case 2:
                 reply.writeNoException();
@@ -206,7 +211,7 @@ final class PlaybackInfoBinder extends Binder {
                 return true;
             case 33:  // playerIntent
                 reply.writeNoException();
-                writePendingIntent(reply, null);
+                writePendingIntent(reply, launchIntent);
                 return true;
             case 34:  // displayId
                 reply.writeNoException();
@@ -231,8 +236,11 @@ final class PlaybackInfoBinder extends Binder {
     }
 
     private static void writePendingIntent(Parcel parcel, PendingIntent intent) {
-        // PendingIntent.writeToParcel() declares RemoteException; the MVP does
-        // not need launch/player intents, so always write null.
-        parcel.writeInt(0);
+        if (intent == null) {
+            parcel.writeInt(0);
+            return;
+        }
+        parcel.writeInt(1);
+        intent.writeToParcel(parcel, 0);
     }
 }

@@ -23,3 +23,6 @@ signing/*.p12
 *.aab
 *.ap_
 *.dex
+
+# Bundled StarApps assets (not build outputs)
+!app/src/main/assets/starapps/*.apk

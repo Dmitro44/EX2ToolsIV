@@ -40,8 +40,23 @@ public final class SystemControls {
         AudioManager am = (AudioManager) c.getSystemService(Context.AUDIO_SERVICE);
         if (am == null) return;
         try {
-            am.adjustStreamVolume(AudioManager.STREAM_MUSIC,
-                    value ? AudioManager.ADJUST_MUTE : AudioManager.ADJUST_UNMUTE, 0);
+            int current = volumePercent(c);
+            android.content.SharedPreferences prefs = c.getSharedPreferences(
+                    "ex2_system_controls", Context.MODE_PRIVATE);
+            if (value) {
+                if (current > 0) {
+                    prefs.edit().putInt("mute_restore_pct", current).apply();
+                }
+                am.setStreamVolume(AudioManager.STREAM_MUSIC, 0, 0);
+                am.adjustStreamVolume(AudioManager.STREAM_MUSIC,
+                        AudioManager.ADJUST_MUTE, 0);
+            } else {
+                int saved = prefs.getInt("mute_restore_pct", 30);
+                if (saved <= 0) saved = 30;
+                setVolumePercent(c, saved);
+                am.adjustStreamVolume(AudioManager.STREAM_MUSIC,
+                        AudioManager.ADJUST_UNMUTE, 0);
+            }
         } catch (Throwable ignored) {
         }
     }
@@ -50,7 +65,40 @@ public final class SystemControls {
         AudioManager am = (AudioManager) c.getSystemService(Context.AUDIO_SERVICE);
         if (am == null) return false;
         try {
-            return am.isStreamMute(AudioManager.STREAM_MUSIC);
+            // Steering-wheel volume buttons can raise the stream volume without
+            // clearing the vendor's muted flag. A non-zero stream volume means
+            // sound is actually on, so rely on the volume first.
+            if (am.getStreamVolume(AudioManager.STREAM_MUSIC) > 0) return false;
+            return true;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    public static boolean bluetoothEnabled(Context c) {
+        try {
+            android.bluetooth.BluetoothAdapter adapter =
+                    android.bluetooth.BluetoothAdapter.getDefaultAdapter();
+            return adapter != null && adapter.getState() == android.bluetooth.BluetoothAdapter.STATE_ON;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    public static boolean setBluetoothEnabled(Context c, boolean enabled) {
+        try {
+            android.bluetooth.BluetoothAdapter adapter =
+                    android.bluetooth.BluetoothAdapter.getDefaultAdapter();
+            if (adapter == null) return false;
+            int state = adapter.getState();
+            if (enabled) {
+                if (state == android.bluetooth.BluetoothAdapter.STATE_ON
+                        || state == android.bluetooth.BluetoothAdapter.STATE_TURNING_ON) return true;
+                return adapter.enable();
+            }
+            if (state == android.bluetooth.BluetoothAdapter.STATE_OFF
+                    || state == android.bluetooth.BluetoothAdapter.STATE_TURNING_OFF) return true;
+            return adapter.disable();
         } catch (Throwable t) {
             return false;
         }

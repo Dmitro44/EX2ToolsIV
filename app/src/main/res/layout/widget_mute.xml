@@ -10,6 +10,12 @@
         android:layout_height="match_parent"
         android:background="@drawable/bg_wg_card_100" />
 
+    <TextView
+        android:id="@+id/widget_button_bg_layer"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:layout_margin="4dp" />
+
     <LinearLayout
         android:id="@+id/chip_mute"
         style="@style/WgChip"

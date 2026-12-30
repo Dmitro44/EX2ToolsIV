@@ -5,10 +5,13 @@ import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 
+import com.ex2tools.iv.LogStore;
+import com.ex2tools.iv.Prefs;
 import com.ex2tools.iv.car.CarProps;
 import com.ex2tools.iv.scenarios.Scenario;
 import com.ex2tools.iv.scenarios.ScenarioService;
 import com.ex2tools.iv.scenarios.ScenarioStore;
+import com.ex2tools.iv.widgets.OverlayWidgetService;
 import com.ex2tools.iv.widgets.WidgetsCommon;
 
 import java.text.SimpleDateFormat;
@@ -41,10 +44,13 @@ public final class VoiceCommands {
     public static final class Result {
         public final boolean handled;
         public final String reply;
+        /** Non-null when the assistant asks a clarifying question and keeps listening. */
+        public final String prompt;
 
-        Result(boolean handled, String reply) {
+        Result(boolean handled, String reply, String prompt) {
             this.handled = handled;
             this.reply = reply;
+            this.prompt = prompt;
         }
     }
 
@@ -52,8 +58,24 @@ public final class VoiceCommands {
     }
 
     public static Result execute(Context c, String raw) {
+        return execute(c, raw, true);
+    }
+
+    private static Result execute(Context c, String raw, boolean allowCanonical) {
         String text = VoiceText.normalize(raw);
         if (text.isEmpty()) return no("Не понял команду");
+        Result result = executeParsed(c, text);
+        if (result.handled || result.prompt != null || !allowCanonical) return result;
+        String canon = VoiceGrammar.canonical(c, text);
+        if (canon != null && !canon.equals(VoiceText.digitize(text))) {
+            LogStore.add(c, "voice fuzzy: " + text + " -> " + canon);
+            Result alt = executeParsed(c, canon);
+            if (alt.handled || alt.prompt != null) return alt;
+        }
+        return result;
+    }
+
+    private static Result executeParsed(Context c, String text) {
         CustomVoiceCommands.Command configured = CustomVoiceCommands.matchExact(c, text);
         if (configured != null) return openCustom(c, configured);
         List<String> clauses = VoiceText.splitClauses(text);
@@ -78,6 +100,10 @@ public final class VoiceCommands {
 
         CustomVoiceCommands.Command custom = CustomVoiceCommands.match(c, clause);
         if (custom != null) return openCustom(c, custom);
+        Result widget = widget(c, t);
+        if (widget != null) return widget;
+        Result call = call(c, t, clause);
+        if (call != null) return call;
         if (CustomVoiceCommands.isHeatingRequest(t)) {
             return no("Команда подогрева не настроена в «Мои команды»");
         }
@@ -274,8 +300,25 @@ public final class VoiceCommands {
             return null;
         }
         if (VoiceText.has(t, "окн", "двер", "багажник", "стекл", "подогрев", "обогрев",
-                "вентилятор", "кондиционер", "климат", "режим", "температур")) {
+                "вентилятор", "кондиционер", "климат", "режим", "температур", "сценари",
+                "виджет")) {
             return null;
+        }
+        if (VoiceText.has(t, "на рабочий стол", "домой", "сверни", "свернуть")) {
+            return home(c);
+        }
+        String query = t;
+        for (String word : new String[]{"закрыть", "закрой", "выйти", "выйди", "приложение",
+                "программу", "пожалуйста"}) {
+            query = query.replace(word, " ");
+        }
+        query = query.replaceAll("\\s+", " ").trim();
+        if (query.length() >= 3) {
+            String[] app = resolveApp(c, query);
+            if (app != null) {
+                com.ex2tools.iv.scenarios.ScenarioEngine.closeApp(c, app[1]);
+                return ok("Закрываю " + app[0]);
+            }
         }
         if (VoiceText.has(t, "навигатор", "музык", "радио", "ютуб", "youtube", "браузер",
                 "карты", "приложение", "на рабочий стол", "домой", "сверни", "свернуть")) {
@@ -529,33 +572,71 @@ public final class VoiceCommands {
     private static Result scenario(Context c, String t) {
         if (!VoiceText.has(t, "сценари")) return null;
         String name = t;
-        name = name.replaceFirst("^(запусти|запустить|выполни|выполнить|включи|включить|"
-                + "активируй|активировать|старт|запуск)\\s+", "");
+        boolean stop = VoiceText.has(t, "выключи", "выключить", "отключи", "отключить",
+                "запрети", "деактивируй", "останови");
+        if (stop) {
+            name = name.replaceFirst("^(выключи|выключить|отключи|отключить|запрети|"
+                    + "деактивируй|останови)\\s+", "");
+        } else {
+            name = name.replaceFirst("^(запусти|запустить|выполни|выполнить|включи|включить|"
+                    + "активируй|активировать|старт|запуск)\\s+", "");
+        }
         name = name.replaceFirst("^сценари[йяе]?\\s*", "");
         name = name.replaceFirst("\\s+сценари[йяе]?$", "");
-        name = name.trim();
+        name = name.replaceAll("\\s+", " ").trim();
         if (name.isEmpty()) return ok("Назовите сценарий");
         List<Scenario> list = ScenarioStore.load(c);
         if (list.isEmpty()) return ok("Сценариев нет");
-        Scenario match = null;
-        for (Scenario s : list) {
-            if (VoiceText.normalize(s.name).equals(name)) {
-                match = s;
-                break;
-            }
-        }
-        if (match == null) {
-            for (Scenario s : list) {
-                String sn = VoiceText.normalize(s.name);
-                if (!sn.isEmpty() && (sn.contains(name) || name.contains(sn))) {
-                    match = s;
-                    break;
-                }
-            }
-        }
+        Scenario match = findScenario(list, name);
         if (match == null) return ok("Сценарий не найден");
+        if (stop) {
+            match.enabled = false;
+            ScenarioStore.save(c, list);
+            return ok("Сценарий «" + match.name + "» выключен");
+        }
+        if (!match.enabled) {
+            match.enabled = true;
+            ScenarioStore.save(c, list);
+        }
         ScenarioService.runManual(c, match.id);
         return ok("Запускаю " + match.name);
+    }
+
+    private static Scenario findScenario(List<Scenario> list, String name) {
+        for (Scenario s : list) {
+            if (VoiceText.normalize(s.name).equals(name)) return s;
+        }
+        Scenario best = null;
+        int bestScore = 0;
+        String[] queryTokens = name.split(" ");
+        for (Scenario s : list) {
+            String sn = VoiceText.normalize(s.name);
+            if (sn.isEmpty()) continue;
+            if (sn.contains(name) || name.contains(sn)) return s;
+            String[] nameTokens = sn.split(" ");
+            int score = 0;
+            boolean all = true;
+            for (String q : queryTokens) {
+                if (q.length() < 2) continue;
+                boolean found = false;
+                for (String w : nameTokens) {
+                    if (q.equals(w) || VoiceWidgets.tokenMatch(q, w)) {
+                        found = true;
+                        break;
+                    }
+                }
+                if (!found) {
+                    all = false;
+                    break;
+                }
+                score += q.length();
+            }
+            if (all && score > bestScore) {
+                bestScore = score;
+                best = s;
+            }
+        }
+        return best;
     }
 
     private static Result app(Context c, String t) {
@@ -598,6 +679,12 @@ public final class VoiceCommands {
     }
 
     private static Result openCustom(Context c, CustomVoiceCommands.Command command) {
+        if (command.hasActions()) {
+            final Context app = c.getApplicationContext();
+            new Thread(() -> com.ex2tools.iv.scenarios.ScenarioEngine
+                    .runVoiceActions(app, command.actions), "voice-custom").start();
+            return ok("Выполняю: " + command.description(c));
+        }
         if (command.isHeating()) {
             HeatingVoiceExecutor.submit(c, command);
             return ok("Выполняю: " + command.description());
@@ -696,11 +783,133 @@ public final class VoiceCommands {
         return Math.max(min, Math.min(max, value));
     }
 
+    /** Fuzzy wake phrase check: "слушай джили" and close variants. */
+    public static boolean isWakeText(String text) {
+        String norm = VoiceText.normalize(text);
+        if (norm.isEmpty()) return false;
+        String[] words = norm.split(" ");
+        for (int i = 0; i < words.length - 1; i++) {
+            if (tokenNear(words[i], "слушай", 1) && isWakeSecond(words[i + 1])) return true;
+        }
+        return norm.contains("слушай джили") || norm.contains("слушай джилли")
+                || norm.contains("слушай джил");
+    }
+
+    private static boolean isWakeSecond(String w) {
+        if (w.length() < 3) return false;
+        if (w.startsWith("джил") || w.startsWith("джип") || w.startsWith("джин")) return true;
+        return VoiceWidgets.levenshtein(w, "джили") <= 1;
+    }
+
+    private static boolean tokenNear(String word, String target, int maxDistance) {
+        if (word.equals(target)) return true;
+        if (Math.abs(word.length() - target.length()) > maxDistance) return false;
+        return VoiceWidgets.levenshtein(word, target) <= maxDistance;
+    }
+
+    /** "Добавь виджет обогревов" / "убери виджет часов" etc. */
+    private static Result widget(Context c, String t) {
+        String norm = VoiceText.normalize(t);
+        boolean widgetWord = VoiceText.has(norm, "виджет", "оверлей");
+        if (!widgetWord) {
+            boolean bareHeating = VoiceText.has(norm, "обогревы", "обогревов",
+                    "подогревы", "подогревов");
+            if (!bareHeating) return null;
+        }
+        boolean off = VoiceText.has(norm, "убери", "убрать", "выключи", "выключить", "скрой",
+                "скрыть", "удали", "удалить", "сними", "снять", "отключи", "отключить");
+        boolean on = VoiceText.has(norm, "добавь", "добавить", "включи", "включить", "покажи",
+                "показать", "поставь", "поставить", "верни", "вернуть", "выведи", "вывести");
+        if (!off && !on) return null;
+        String key = VoiceWidgets.match(norm);
+        if (key == null) return no("Не понял, какой виджет");
+        boolean enable = !off;
+        String label = VoiceWidgets.labelFor(key);
+        boolean already = Prefs.overlayEnabled(c, key);
+        if (already == enable) {
+            return ok("Виджет «" + label + "» уже " + (enable ? "включён" : "выключен"));
+        }
+        Prefs.setOverlayEnabled(c, key, enable);
+        try {
+            OverlayWidgetService.sync(c);
+            OverlayWidgetService.requestUpdate(c);
+        } catch (Throwable ignored) {
+        }
+        return ok(enable ? "Виджет «" + label + "» добавлен" : "Убрал виджет «" + label + "»");
+    }
+
+    private static Result call(Context c, String t, String clause) {
+        boolean trigger = VoiceText.has(clause, "позвони", "позвонить", "набери", "набрать",
+                "вызови", "вызвать", "названивай", "звони");
+        if (!trigger && !VoiceCalls.hasPending()) return null;
+        String reply = VoiceCalls.handle(c, clause, clause);
+        if (reply == null) {
+            if (VoiceCalls.isAsking()) return clarify(VoiceCalls.lastPrompt());
+            return no("Уточните контакт");
+        }
+        return ok(reply);
+    }
+
+    private static String[] resolveApp(Context c, String query) {
+        try {
+            PackageManager pm = c.getPackageManager();
+            Intent main = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
+            List<ResolveInfo> list = new ArrayList<>(pm.queryIntentActivities(main, 0));
+            list.sort(Comparator.comparing(info -> String.valueOf(info.loadLabel(pm))
+                    .toLowerCase(Locale.ROOT)));
+            String needle = VoiceText.normalize(query);
+            String[] tokens = needle.split(" ");
+            String[] best = null;
+            int bestScore = 0;
+            for (ResolveInfo info : list) {
+                String pkg = info.activityInfo.packageName;
+                if (pkg.equals(c.getPackageName())) continue;
+                String label = String.valueOf(info.loadLabel(pm));
+                String nl = VoiceText.normalize(label);
+                String np = VoiceText.normalize(pkg);
+                int score = 0;
+                if (nl.contains(needle) || np.contains(needle)) {
+                    score = 100 + needle.length();
+                } else {
+                    String[] lt = nl.split(" ");
+                    boolean all = true;
+                    for (String q : tokens) {
+                        if (q.length() < 3) continue;
+                        boolean found = false;
+                        for (String w : lt) {
+                            if (VoiceWidgets.tokenMatch(q, w)) {
+                                found = true;
+                                break;
+                            }
+                        }
+                        if (!found) {
+                            all = false;
+                            break;
+                        }
+                        score += q.length();
+                    }
+                    if (!all) score = 0;
+                }
+                if (score > bestScore) {
+                    bestScore = score;
+                    best = new String[]{label, pkg};
+                }
+            }
+            return best;
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
     private static Result ok(String reply) {
-        return new Result(true, reply);
+        return new Result(true, reply, null);
     }
 
     private static Result no(String reply) {
-        return new Result(false, reply);
+        return new Result(false, reply, null);
+    }
+
+    private static Result clarify(String prompt) {
+        return new Result(false, prompt, prompt);
     }
 }

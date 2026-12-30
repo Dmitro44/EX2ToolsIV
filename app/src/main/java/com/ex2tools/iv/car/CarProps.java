@@ -61,6 +61,8 @@ public final class CarProps {
     public static final int VEHICLE_POWER_OFF_FUNCTION = 0x21100200;
     public static final int SPEED_AUTO_LOCK = 557850645;   // 0x21402015, as in Sapo
     public static final int WINDOW_POSITION = 322964416;
+    public static final int PARKING_COMFORT_SWT = 557885135; // 0x2140A6CF
+    public static final int POWER_KEEP_TIME_SET = 557885463; // 0x2140A817
     public static final int DAY_NIGHT_SETTING = 538247424;
     public static final int DAY_NIGHT_DAY = 538247425;
     public static final int DAY_NIGHT_NIGHT = 538247426;
@@ -79,6 +81,8 @@ public final class CarProps {
     public static final int[] AC_AREAS = new int[]{1, 5, 49, 0};
     public static final int[] SEAT_AREAS = new int[]{1, 4};
     public static final int[] WHEEL_HEAT_AREAS = new int[]{0, 1};
+    public static final int GEAR_NEUTRAL = 1;
+    public static final int GEAR_REVERSE = 2;
     public static final int GEAR_PARK = 4;
     public static final int GEAR_DRIVE = 8;
 

@@ -174,6 +174,8 @@ public final class AutoLockService extends Service {
                         "auto lock: idle %ds (timeout %ds)", idle / 1000L, timeout));
                 Intent i = new Intent(this, LockActivity.class)
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
+                                | Intent.FLAG_ACTIVITY_CLEAR_TOP
+                                | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT
                                 | Intent.FLAG_ACTIVITY_SINGLE_TOP);
                 startActivity(i);
             }

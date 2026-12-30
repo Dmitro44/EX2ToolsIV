@@ -38,10 +38,17 @@ public final class BootReceiver extends BroadcastReceiver {
         com.ex2tools.iv.voice.SteeringKeysService.sync(context);
         DriveRegenWatchService.sync(context);
         com.ex2tools.iv.service.CabinClimateService.sync(context);
+        com.ex2tools.iv.engine.EngineSoundService.sync(context);
+        com.ex2tools.iv.webui.WebUiService.sync(context);
         ComfortRestoreService.startIfEnabled(context);
         WindowFollowService.startIfEnabled(context);
         com.ex2tools.iv.lock.AutoLockService.sync(context);
+        com.ex2tools.iv.status.StatusDateSetting.sync(context);
+        com.ex2tools.iv.status.StatusDockSetting.sync(context);
+        com.ex2tools.iv.status.StatusOrderSetting.sync(context);
+        com.ex2tools.iv.plugin.SystemUiPluginInstaller.scheduleBootRetries(context);
         StatusIconService.sync(context);
+        com.ex2tools.iv.journey.JourneyService.sync(context);
         ScreenshotButtonService.sync(context);
         com.ex2tools.iv.tasks.TaskManagerButtonService.sync(context);
         if (userUnlocked) {
@@ -56,12 +63,15 @@ public final class BootReceiver extends BroadcastReceiver {
             if (Prefs.hvacDigital(context)) {
                 com.ex2tools.iv.car.HvacDigitalPatch.scheduleBootRetries(context);
             }
+            if (Prefs.videoDriver(context)) {
+                com.ex2tools.iv.car.VideoDriver.scheduleBootRetries(context);
+            }
             com.ex2tools.iv.media.MediaBridgeService.sync(context);
+            com.ex2tools.iv.voice.VoiceService.sync(context);
+            com.ex2tools.iv.webui.WebUiService.sync(context);
+            com.ex2tools.iv.tasks.LauncherWhitelistOverlay.syncAsync(context, "boot");
         } else {
             LogStore.add(context, "boot: user locked, widget sync deferred");
-        }
-        if (Prefs.voiceEnabled(context)) {
-            com.ex2tools.iv.voice.VoiceService.start(context);
         }
     }
 

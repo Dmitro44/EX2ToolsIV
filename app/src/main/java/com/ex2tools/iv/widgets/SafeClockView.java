@@ -60,6 +60,12 @@ public final class SafeClockView extends TextView {
         restartTicker();
     }
 
+    /** Принудительно обновить текст и переставить тик на ближайшую границу. */
+    public void refreshNow() {
+        updateText();
+        restartTicker();
+    }
+
     public boolean isSeconds() {
         return seconds;
     }

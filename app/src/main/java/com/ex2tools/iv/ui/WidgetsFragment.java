@@ -1,19 +1,28 @@
 package com.ex2tools.iv.ui;
 
+import android.app.Dialog;
 import android.appwidget.AppWidgetManager;
 import android.appwidget.AppWidgetProviderInfo;
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.graphics.Typeface;
+import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.Process;
 import android.provider.Settings;
+import android.view.Gravity;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.Window;
+import android.view.WindowManager;
 import android.widget.Button;
+import android.widget.FrameLayout;
+import android.widget.ImageButton;
 import android.widget.LinearLayout;
 import android.widget.SeekBar;
 import android.widget.TextView;
@@ -33,10 +42,10 @@ import com.ex2tools.iv.state.VehicleState;
 import com.ex2tools.iv.widgets.ClockWidgetProvider;
 import com.ex2tools.iv.widgets.OverlayWidgetService;
 import com.ex2tools.iv.widgets.SpeedWidgetProvider;
-import com.ex2tools.iv.widgets.StockLauncherCards;
 import com.ex2tools.iv.widgets.WidgetModes;
 import com.ex2tools.iv.widgets.WidgetCatalog;
 import com.ex2tools.iv.widgets.WidgetIconSizes;
+import com.ex2tools.iv.widgets.WidgetPreviewFactory;
 import com.ex2tools.iv.widgets.WidgetUpdateService;
 import com.ex2tools.iv.widgets.WidgetsCommon;
 
@@ -67,12 +76,16 @@ public final class WidgetsFragment extends Fragment {
             WidgetsCommon.SIZE_HEATING,
             WidgetsCommon.SIZE_WINDSHIELD_HEAT,
             WidgetsCommon.SIZE_WHEEL_HEAT,
+            WidgetsCommon.SIZE_SEAT_PASSENGER,
+            WidgetsCommon.SIZE_PARKING_COMFORT,
             WidgetsCommon.SIZE_BATTERY_RANGE,
             WidgetsCommon.SIZE_REAL_RANGE,
             WidgetsCommon.SIZE_CPU,
             WidgetsCommon.SIZE_VOLUME,
             WidgetsCommon.SIZE_MUTE,
             WidgetsCommon.SIZE_PLAYER,
+            WidgetsCommon.SIZE_SCENARIOS,
+            WidgetsCommon.SIZE_PROFILES,
             WidgetsCommon.SIZE_WIPERS,
             WidgetsCommon.SIZE_POWER_OFF,
             WidgetsCommon.SIZE_LOCK,
@@ -121,6 +134,7 @@ public final class WidgetsFragment extends Fragment {
     private View globalWidgetSizeRow;
     private View globalWidgetIconRow;
     private FlymeSwitchRow widgetGlobalSize;
+    private FlymeSwitchRow widgetClimateFit;
     private final Handler scaleHandler = new Handler(Looper.getMainLooper());
     private final Runnable applyGlassScale = this::refreshGlassScale;
     private FlymeSwitchRow widgetCardBorder;
@@ -129,15 +143,41 @@ public final class WidgetsFragment extends Fragment {
     private FlymeSwitchRow widgetAccentBoost;
     private FlymeSwitchRow climateIconLabels;
     private FlymeSwitchRow widgetShowTitles;
+    private Boolean showingOverlay;
+    private boolean overlaySection = true;
+    private View appearanceCard;
+    private LinearLayout appearanceSwitchGrid;
+    private View modeBar;
+
+    private Dialog widgetDialog;
+    private FrameLayout widgetPreviewHost;
+    private LinearLayout widgetDialogSettings;
+    private String widgetDialogKey;
+    private boolean widgetDialogStandard;
+    private int widgetDialogLayout;
+    private OverlayCard dialogOverlayCard;
+    private List<AppWidgetSetting> dialogAppWidgetInstances;
+    private final Handler dialogRenderHandler = new Handler(Looper.getMainLooper());
+    private final Runnable dialogRender = this::renderWidgetDialogPreview;
+
+    private final SharedPreferences.OnSharedPreferenceChangeListener prefListener =
+            (sharedPreferences, key) -> {
+                if (!isAdded() || key == null) return;
+                if (widgetDialog != null && widgetDialog.isShowing()) {
+                    dialogRenderHandler.removeCallbacks(dialogRender);
+                    dialogRenderHandler.postDelayed(dialogRender, 60L);
+                }
+            };
+
     private final List<OverlayCard> overlayCards = new ArrayList<>();
+    private LinearLayout widgetCardRow;
+    private LinearLayout widgetCardRowList;
     private final Map<String, FlymeSwitchRow> individualIconLabels = new LinkedHashMap<>();
     private final Map<String, Integer> selectedAppWidgets = new LinkedHashMap<>();
     private TextView appsCount;
     private TextView appsSelect;
     private boolean binding;
     private int nextOverlayRow;
-    private Boolean overlayRowsClimateEnabled;
-    private Boolean showingOverlay;
     private final Runnable loadOverlayRows = this::appendOverlayRows;
 
     @Nullable
@@ -167,6 +207,9 @@ public final class WidgetsFragment extends Fragment {
         wireRangeReset(c);
 
         modeGroup = view.findViewById(R.id.widgetModeGroup);
+        modeBar = view.findViewById(R.id.widgetModeBar);
+        appearanceCard = view.findViewById(R.id.widgetAppearanceCard);
+        appearanceSwitchGrid = view.findViewById(R.id.widgetAppearanceSwitchGrid);
         overlayPanel = view.findViewById(R.id.widgetOverlayPanel);
         standardPanel = view.findViewById(R.id.widgetStandardPanel);
         overlayList = view.findViewById(R.id.widgetOverlayList);
@@ -221,14 +264,10 @@ public final class WidgetsFragment extends Fragment {
             WidgetUpdateService.sync(c);
         });
 
-        setupModeControls();
-        view.findViewById(R.id.widgetStockCardsHide)
-                .setOnClickListener(v -> setStockCardsHidden(c, true));
-        view.findViewById(R.id.widgetStockCardsShow)
-                .setOnClickListener(v -> setStockCardsHidden(c, false));
         setupSpeedControls();
         setupPlacementControls();
         setupStandardControls(c);
+        if (modeBar != null) modeBar.setVisibility(View.GONE);
         climateIconStyle.addOnButtonCheckedListener((group, checkedId, checked) -> {
             if (binding || !checked) return;
             Context context = requireContext();
@@ -270,6 +309,63 @@ public final class WidgetsFragment extends Fragment {
             OverlayWidgetService.requestUpdate(context);
             WidgetUpdateService.sync(context);
         });
+        layoutAppearanceSwitchGrid();
+        applySection();
+    }
+
+    /** Arrange the standalone appearance switches as a two-column grid on wide screens. */
+    private void layoutAppearanceSwitchGrid() {
+        if (appearanceSwitchGrid == null) return;
+        View[] rows = {
+                climateIconLabels,
+                widgetShowTitles,
+                widgetCardBorder,
+                widgetButtonBorder,
+                widgetAccentBoost
+        };
+        for (View row : rows) {
+            if (row != null && row.getParent() instanceof ViewGroup parent) {
+                parent.removeView(row);
+            }
+        }
+        appearanceSwitchGrid.removeAllViews();
+        Context c = requireContext();
+        boolean wide = c.getResources().getConfiguration().screenWidthDp >= 1100;
+        if (!wide) {
+            for (View row : rows) {
+                if (row != null) {
+                    appearanceSwitchGrid.addView(row, new LinearLayout.LayoutParams(
+                            LinearLayout.LayoutParams.MATCH_PARENT,
+                            LinearLayout.LayoutParams.WRAP_CONTENT));
+                }
+            }
+            return;
+        }
+        int gap = dp(c, 8);
+        LinearLayout row = null;
+        for (View cell : rows) {
+            if (cell == null) continue;
+            if (row == null || row.getChildCount() >= 2) {
+                row = new LinearLayout(c);
+                row.setOrientation(LinearLayout.HORIZONTAL);
+                appearanceSwitchGrid.addView(row, new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT));
+            }
+            boolean first = row.getChildCount() == 0;
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+            if (first) lp.setMarginEnd(gap);
+            else lp.setMarginStart(gap);
+            row.addView(cell, lp);
+            if (row.getChildCount() == 1 && cell == rows[rows.length - 1]) {
+                View spacer = new View(c);
+                LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(
+                        0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+                sp.setMarginStart(gap);
+                row.addView(spacer, sp);
+            }
+        }
     }
 
     private void refreshWidgetBorders() {
@@ -284,10 +380,12 @@ public final class WidgetsFragment extends Fragment {
         WidgetUpdateService.sync(context);
     }
 
-    private record AppWidgetSetting(int id, int layout, CharSequence name) {}
+    private record AppWidgetSetting(int id, int layout, CharSequence name,
+                                   int widthDp, int heightDp) {}
 
     private void renderStandardWidgets(Context c) {
         standardList.removeAllViews();
+        resetCardRows();
         individualIconLabels.clear();
         AppWidgetManager manager = AppWidgetManager.getInstance(c);
         Map<String, List<AppWidgetSetting>> widgets = new LinkedHashMap<>();
@@ -299,11 +397,13 @@ public final class WidgetsFragment extends Fragment {
                     && !hasAppWidgetOptions(c, layout))) continue;
             int[] ids = manager.getAppWidgetIds(provider.provider);
             CharSequence name = provider.loadLabel(c.getPackageManager());
+            int widthDp = provider.minWidth > 0 ? provider.minWidth : 180;
+            int heightDp = provider.minHeight > 0 ? provider.minHeight : 100;
             for (int id : ids) {
                 CharSequence label = ids.length == 1 ? name
                         : getString(R.string.widgets_icon_size_instance, name, id);
                 widgets.computeIfAbsent(key, unused -> new ArrayList<>())
-                        .add(new AppWidgetSetting(id, layout, label));
+                        .add(new AppWidgetSetting(id, layout, label, widthDp, heightDp));
             }
         }
         for (String key : OVERLAY_KEYS) {
@@ -314,24 +414,16 @@ public final class WidgetsFragment extends Fragment {
     }
 
     private void addStandardWidget(Context c, String key, List<AppWidgetSetting> instances) {
-        View card = getLayoutInflater().inflate(R.layout.item_overlay_widget, standardList, false);
-        card.findViewById(R.id.overlayToggle).setVisibility(View.GONE);
-        TextView title = card.findViewById(R.id.standardWidgetTitle);
+        View card = getLayoutInflater().inflate(R.layout.item_widget_card, standardList, false);
+        TextView title = card.findViewById(R.id.widgetRowTitle);
         title.setText(widgetLabel(key));
-        title.setVisibility(View.VISIBLE);
-
-        LinearLayout body = card.findViewById(R.id.widgetSettingsBody);
-        body.setVisibility(View.VISIBLE);
-        addSharedSettings(key, body, true);
-        if (instances.stream().anyMatch(instance -> hasAppWidgetOptions(c, instance.layout()))) {
-            if (instances.size() == 1) {
-                addAppWidgetOptions(c, body, instances.get(0));
-            } else {
-                addAppWidgetSelector(c, body, key, instances);
-            }
-        }
-        if (WidgetsCommon.SIZE_HEATING.equals(key)) addHeatingSettings(c, body, false);
-        standardList.addView(card);
+        TextView desc = card.findViewById(R.id.widgetRowDesc);
+        desc.setVisibility(View.GONE);
+        card.findViewById(R.id.widgetRowSwitch).setVisibility(View.GONE);
+        card.findViewById(R.id.widgetRowGear).setOnClickListener(v ->
+                showWidgetDialog(getString(widgetLabel(key)), true, key,
+                        instances.get(0).layout(), instances, null));
+        addWidgetCard(standardList, card);
     }
 
     private void addAppWidgetSelector(Context c, LinearLayout body, String key,
@@ -354,6 +446,7 @@ public final class WidgetsFragment extends Fragment {
             selector.setText(instance.name());
             options.removeAllViews();
             addAppWidgetOptions(c, options, instance);
+            renderWidgetDialogPreview();
         };
         select.accept(selected);
         selector.setOnClickListener(v -> {
@@ -402,7 +495,10 @@ public final class WidgetsFragment extends Fragment {
 
     private static boolean hasIndividualLabels(int layout) {
         return layout == R.layout.widget_wipers || layout == R.layout.widget_power_off
-                || layout == R.layout.widget_wheel_heat || layout == R.layout.widget_recirc;
+                || layout == R.layout.widget_wheel_heat
+                || layout == R.layout.widget_seat_passenger_heat
+                || layout == R.layout.widget_parking_comfort
+                || layout == R.layout.widget_recirc;
     }
 
     private void addIconLabels(Context c, LinearLayout body, String key, Runnable onChange) {
@@ -577,11 +673,11 @@ public final class WidgetsFragment extends Fragment {
                     ? R.id.widgetClimateIconChromeBold : R.id.widgetClimateIconChromeThin);
         }
         widgetGlobalSize.setChecked(global);
+        if (widgetClimateFit != null) widgetClimateFit.setChecked(Prefs.climateFitSizes(c));
         binding = wasBinding;
         glassScaleControls.setVisibility(View.VISIBLE);
         globalWidgetSizeRow.setVisibility(global ? View.VISIBLE : View.GONE);
         globalWidgetIconRow.setVisibility(View.VISIBLE);
-        for (OverlayCard card : overlayCards) card.updateAppearance();
     }
 
     private void setupGlassScale(View view, Context c) {
@@ -593,6 +689,12 @@ public final class WidgetsFragment extends Fragment {
             if (binding) return;
             Prefs.setWidgetsGlobalSize(c, checked);
             updateAppearanceControls(c);
+            OverlayWidgetService.restart(c);
+        });
+        widgetClimateFit = view.findViewById(R.id.widgetClimateFit);
+        widgetClimateFit.setOnCheckedChangeListener((button, checked) -> {
+            if (binding) return;
+            Prefs.setClimateFitSizes(c, checked);
             OverlayWidgetService.restart(c);
         });
         bindGlassScale(globalWidgetSizeRow, R.string.widgets_glass_scale,
@@ -649,13 +751,8 @@ public final class WidgetsFragment extends Fragment {
             int current = WidgetModes.current(requireContext());
             if (mode == current) return;
             WidgetModes.set(requireContext(), mode);
-            updateModeUi(false);
+            applySection();
         });
-    }
-
-    private void setStockCardsHidden(Context context, boolean hidden) {
-        Toast.makeText(context, StockLauncherCards.setHidden(context, hidden), Toast.LENGTH_SHORT)
-                .show();
     }
 
     private void updateNeighborHint(Prefs.OverlayPlacement placement) {
@@ -814,11 +911,6 @@ public final class WidgetsFragment extends Fragment {
     }
 
     private void ensureOverlayRows(Context c) {
-        boolean climateEnabled = Prefs.climateEnabled(c);
-        if (overlayRowsClimateEnabled == null || overlayRowsClimateEnabled != climateEnabled) {
-            resetOverlayRows();
-            overlayRowsClimateEnabled = climateEnabled;
-        }
         if (nextOverlayRow < OVERLAY_KEYS.length) {
             overlayList.removeCallbacks(loadOverlayRows);
             overlayList.postOnAnimation(loadOverlayRows);
@@ -828,21 +920,19 @@ public final class WidgetsFragment extends Fragment {
     private void resetOverlayRows() {
         overlayList.removeCallbacks(loadOverlayRows);
         overlayList.removeAllViews();
-        overlayRowsClimateEnabled = null;
+        resetCardRows();
         nextOverlayRow = 0;
         overlayCards.clear();
         individualIconLabels.clear();
     }
 
     private void appendOverlayRows() {
-        if (getView() == null || !Boolean.TRUE.equals(showingOverlay)) return;
+        if (getView() == null || !overlaySection) return;
         Context c = requireContext();
         int end = Math.min(nextOverlayRow + 3, OVERLAY_KEYS.length);
         while (nextOverlayRow < end) {
             String key = OVERLAY_KEYS[nextOverlayRow++];
-            if (!WidgetsCommon.SIZE_CLIMATE.equals(key) || Prefs.climateEnabled(c)) {
-                overlayCards.add(new OverlayCard(c, key, overlayList));
-            }
+            overlayCards.add(new OverlayCard(c, key, overlayList));
         }
         if (nextOverlayRow < OVERLAY_KEYS.length) overlayList.postOnAnimation(loadOverlayRows);
     }
@@ -870,44 +960,22 @@ public final class WidgetsFragment extends Fragment {
         private final Context context;
         private final String key;
         private final OverlayVariants variants;
-        private final FlymeSwitchRow toggle;
-        private final LinearLayout body;
-        private final LinearLayout options;
-        private FlymeSegmentedGroup format;
-        private String configuredKey;
-        private View sizeRow;
+        private final FlymeSwitch toggle;
+        private final TextView subtitle;
 
         OverlayCard(Context context, String key, LinearLayout list) {
             this.context = context;
             this.key = key;
             variants = OverlayVariants.forWidget(key);
             LayoutInflater inflater = getLayoutInflater();
-            View card = inflater.inflate(R.layout.item_overlay_widget, list, false);
-            toggle = card.findViewById(R.id.overlayToggle);
-            toggle.setText(getString(widgetLabel(key)));
-            body = card.findViewById(R.id.widgetSettingsBody);
-            if (variants != null) {
-                format = (FlymeSegmentedGroup) inflater.inflate(
-                        R.layout.item_overlay_widget_variants, body, false);
-                ((TextView) format.findViewById(R.id.overlayVariantDefault))
-                        .setText(variants.primaryLabel());
-                ((TextView) format.findViewById(R.id.overlayVariantAlternate))
-                        .setText(variants.alternateLabel());
-                format.addOnButtonCheckedListener((group, id, checked) -> {
-                    if (binding || !checked || !toggle.isChecked()) return;
-                    boolean useAlternate = id == R.id.overlayVariantAlternate;
-                    Prefs.setOverlayVariant(context, key, variants.alternate(),
-                            useAlternate, true);
-                    LogStore.add(context, "overlay variant " + key + " -> "
-                            + (useAlternate ? variants.alternate() : key));
-                    refresh();
-                    OverlayWidgetService.restart(context);
-                });
-                body.addView(format);
-            }
-            options = new LinearLayout(context);
-            options.setOrientation(LinearLayout.VERTICAL);
-            body.addView(options);
+            View card = inflater.inflate(R.layout.item_widget_card, list, false);
+            TextView title = card.findViewById(R.id.widgetRowTitle);
+            title.setText(getString(widgetLabel(key)));
+            subtitle = card.findViewById(R.id.widgetRowDesc);
+            subtitle.setVisibility(View.GONE);
+            toggle = card.findViewById(R.id.widgetRowSwitch);
+            ImageButton gear = card.findViewById(R.id.widgetRowGear);
+            gear.setOnClickListener(v -> openOverlayDialog(OverlayCard.this));
             toggle.setOnCheckedChangeListener((button, checked) -> {
                 if (binding) return;
                 if (variants == null) {
@@ -922,11 +990,12 @@ public final class WidgetsFragment extends Fragment {
                         || WidgetsCommon.SIZE_CPU.equals(key)) && requestOverlayPermission()) {
                     return;
                 }
-                if (checked && WidgetsCommon.SIZE_APPS.equals(key) && Prefs.overlayApps(context).isEmpty()) {
+                if (checked && WidgetsCommon.SIZE_APPS.equals(key)
+                        && Prefs.overlayApps(context).isEmpty()) {
                     toggle.post(WidgetsFragment.this::openAppsPicker);
                 }
             });
-            list.addView(card);
+            addWidgetCard(list, card);
             refresh();
         }
 
@@ -934,159 +1003,402 @@ public final class WidgetsFragment extends Fragment {
             return variants != null && Prefs.overlayAlternateSelected(context, key, variants.alternate());
         }
 
+        private String selectedKey() {
+            return variants != null && alternateSelected() ? variants.alternate() : key;
+        }
+
         void refresh() {
             boolean enabled = Prefs.overlayEnabled(context, key)
                     || (variants != null && Prefs.overlayEnabled(context, variants.alternate()));
-            boolean alternate = alternateSelected();
-            boolean wasExpanded = body.getVisibility() == View.VISIBLE;
             boolean wasBinding = binding;
             binding = true;
             toggle.setChecked(enabled);
-            if (format != null) {
-                format.check(alternate ? R.id.overlayVariantAlternate : R.id.overlayVariantDefault);
-            }
             binding = wasBinding;
-            body.setVisibility(enabled ? View.VISIBLE : View.GONE);
-            if (!enabled) return;
+            subtitle.setVisibility(View.GONE);
+        }
+    }
 
-            String selectedKey = alternate ? variants.alternate() : key;
-            if (!selectedKey.equals(configuredKey)) {
-                configure(selectedKey);
-            } else if (!wasExpanded && WidgetsCommon.SIZE_BATTERY_RANGE.equals(key)) {
-                refreshRangeInfo();
-            }
+    private void openOverlayDialog(OverlayCard card) {
+        if (!isAdded()) return;
+        showWidgetDialog(getString(widgetLabel(card.key)), false, card.selectedKey(),
+                0, null, card);
+    }
+
+    private void addWidgetCard(LinearLayout list, View card) {
+        Context c = requireContext();
+        boolean wide = c.getResources().getConfiguration().screenWidthDp >= 1100;
+        if (!wide) {
+            list.addView(card);
+            return;
+        }
+        if (widgetCardRow == null || widgetCardRowList != list
+                || widgetCardRow.getChildCount() >= 2) {
+            widgetCardRow = new LinearLayout(c);
+            widgetCardRow.setOrientation(LinearLayout.HORIZONTAL);
+            widgetCardRowList = list;
+            LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT);
+            rowParams.topMargin = dp(c, 8);
+            list.addView(widgetCardRow, rowParams);
+        }
+        int index = widgetCardRow.getChildCount();
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        if (index == 0) lp.setMarginEnd(dp(c, 8));
+        else lp.setMarginStart(dp(c, 8));
+        card.setLayoutParams(lp);
+        widgetCardRow.addView(card);
+    }
+
+    private void resetCardRows() {
+        widgetCardRow = null;
+        widgetCardRowList = null;
+    }
+
+    private void showWidgetDialog(String title, boolean standard, String key, int layout,
+                                  List<AppWidgetSetting> instances, OverlayCard card) {
+        if (!isAdded()) return;
+        dismissWidgetDialog();
+        Context c = requireContext();
+        View root = LayoutInflater.from(c).inflate(R.layout.dialog_widget_settings, null, false);
+        ((TextView) root.findViewById(R.id.widgetDialogTitle)).setText(title);
+        widgetPreviewHost = root.findViewById(R.id.widgetPreviewHost);
+        widgetDialogSettings = root.findViewById(R.id.widgetSettingsContainer);
+        widgetDialogKey = key;
+        widgetDialogLayout = layout;
+        widgetDialogStandard = standard;
+        dialogOverlayCard = card;
+        dialogAppWidgetInstances = instances;
+
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(Color.parseColor("#CC1B1F24"));
+        bg.setCornerRadius(dp(c, 16));
+        widgetPreviewHost.setBackground(bg);
+
+        LinearLayout body = root.findViewById(R.id.widgetDialogBody);
+        View previewCol = (View) widgetPreviewHost.getParent();
+        View scroll = root.findViewById(R.id.widgetDialogScroll);
+        int screenHdp = c.getResources().getConfiguration().screenHeightDp;
+        if (screenHdp <= 0) {
+            screenHdp = Math.round(c.getResources().getDisplayMetrics().heightPixels
+                    / c.getResources().getDisplayMetrics().density);
+        }
+        // Leave room for the header, footer and window margins so the Done
+        // button never falls off a 720dp-tall head-unit screen.
+        int maxBody = Math.max(dp(c, 240), Math.min(dp(c, 540),
+                dp(c, Math.max(240, screenHdp - 244))));
+        if (c.getResources().getConfiguration().screenWidthDp < 1000) {
+            body.setOrientation(LinearLayout.VERTICAL);
+            int previewH = Math.min(dp(c, 300), Math.round(maxBody * 0.42f));
+            LinearLayout.LayoutParams previewLp = (LinearLayout.LayoutParams) previewCol.getLayoutParams();
+            previewLp.width = LinearLayout.LayoutParams.MATCH_PARENT;
+            previewLp.height = previewH;
+            previewCol.setLayoutParams(previewLp);
+            LinearLayout.LayoutParams scrollLp = (LinearLayout.LayoutParams) scroll.getLayoutParams();
+            scrollLp.width = LinearLayout.LayoutParams.MATCH_PARENT;
+            scrollLp.height = Math.max(dp(c, 140), maxBody - previewH - dp(c, 12));
+            scrollLp.setMarginStart(0);
+            scrollLp.topMargin = dp(c, 12);
+            scroll.setLayoutParams(scrollLp);
+        } else {
+            LinearLayout.LayoutParams previewLp = (LinearLayout.LayoutParams) previewCol.getLayoutParams();
+            previewLp.height = maxBody;
+            previewCol.setLayoutParams(previewLp);
+            LinearLayout.LayoutParams scrollLp = (LinearLayout.LayoutParams) scroll.getLayoutParams();
+            scrollLp.height = maxBody;
+            scroll.setLayoutParams(scrollLp);
         }
 
-        private void configure(String selectedKey) {
-            configuredKey = selectedKey;
-            options.removeAllViews();
-            sizeRow = null;
+        root.findViewById(R.id.widgetDialogClose).setOnClickListener(v -> dismissWidgetDialog());
+        root.findViewById(R.id.widgetDialogDone).setOnClickListener(v -> dismissWidgetDialog());
 
-            boolean apps = WidgetsCommon.SIZE_APPS.equals(key);
-            boolean speed = WidgetsCommon.SIZE_SPEED.equals(key);
-            boolean globalSize = Prefs.widgetsGlobalSize(context);
-            int override = Prefs.overlaySizeOverridePct(context, selectedKey);
-            int sizePct = globalSize
-                    ? (override > 0 ? override : Prefs.overlayGlobalSizePct(context))
-                    : (speed ? Prefs.widgetSizePct(context, selectedKey)
-                            : Prefs.overlaySizePct(context, selectedKey));
+        widgetDialog = new Dialog(c, R.style.Theme_EX2ToolsIV_Dialog);
+        widgetDialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        widgetDialog.setContentView(root);
+        widgetDialog.setCanceledOnTouchOutside(true);
+        Window window = widgetDialog.getWindow();
+        if (window != null) {
+            window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+            window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+            window.setDimAmount(0.55f);
+            window.setGravity(Gravity.CENTER);
+            int width = Math.min(dp(c, 1500),
+                    (int) (c.getResources().getDisplayMetrics().widthPixels * 0.88f));
+            window.setLayout(width, WindowManager.LayoutParams.WRAP_CONTENT);
+        }
+        widgetDialog.setOnDismissListener(d -> cleanupWidgetDialog());
+        widgetDialog.show();
+        rebuildWidgetDialogSettings();
+        // Превью нельзя перерисовывать синхронно из onLayoutChange: addView
+        // внутри layout-прохода оставляет новый дочерний виджет 0×0 (пустое окно).
+        widgetPreviewHost.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
+            if (r - l <= 0 || b - t <= 0) return;
+            dialogRenderHandler.removeCallbacks(dialogRender);
+            dialogRenderHandler.post(dialogRender);
+        });
+        dialogRenderHandler.removeCallbacks(dialogRender);
+        dialogRenderHandler.postDelayed(dialogRender, 60L);
+    }
 
-            Runnable restart = () -> OverlayWidgetService.restart(context);
-            sizeRow = addPercentRow(options,
-                    speed ? R.string.widgets_speed_size : R.string.widgets_overlay_size,
-                    Prefs.WIDGET_SIZE_MIN_PCT,
-                    (speed || globalSize) ? Prefs.WIDGET_SIZE_MAX_PCT : 200,
-                    sizePct,
-                    true, pct -> {
-                        if (Prefs.widgetsGlobalSize(context)) {
-                            Prefs.setOverlaySizeOverridePct(context, selectedKey, pct);
-                        } else if (speed) {
-                            Prefs.setWidgetSizePct(context, selectedKey, pct);
-                        } else {
-                            Prefs.setOverlaySizePct(context, selectedKey, pct);
-                        }
-                    }, restart);
-            if (globalSize) {
-                TextView auto = new TextView(context);
-                auto.setText(R.string.widgets_size_auto);
-                auto.setTextColor(context.getColor(R.color.flyme_blue));
-                auto.setTextSize(18f);
-                auto.setGravity(android.view.Gravity.END);
-                auto.setPadding(0, Math.round(4 * context.getResources()
-                        .getDisplayMetrics().density), 0, Math.round(4 * context.getResources()
-                        .getDisplayMetrics().density));
-                auto.setOnClickListener(v -> {
-                    Prefs.setOverlaySizeOverridePct(context, selectedKey, -1);
-                    configure(selectedKey);
-                    restart.run();
-                });
-                options.addView(auto);
+    private void dismissWidgetDialog() {
+        if (widgetDialog != null) {
+            try {
+                widgetDialog.dismiss();
+            } catch (Throwable ignored) {
             }
+            cleanupWidgetDialog();
+        }
+    }
 
-            addSharedSettings(key, options, false);
+    private void cleanupWidgetDialog() {
+        dialogRenderHandler.removeCallbacks(dialogRender);
+        widgetDialog = null;
+        widgetPreviewHost = null;
+        widgetDialogSettings = null;
+        widgetDialogKey = null;
+        dialogOverlayCard = null;
+        dialogAppWidgetInstances = null;
+        appsCount = null;
+        appsSelect = null;
+    }
 
-            FlymeSwitchRow pin = new FlymeSwitchRow(context);
-            pin.setText(getString(R.string.widgets_pin_over_apps));
-            pin.setChecked(Prefs.overlayPinned(context, selectedKey));
-            pin.setOnCheckedChangeListener((button, checked) -> {
-                if (binding) return;
-                Prefs.setOverlayPinned(context, selectedKey, checked);
-                if (apps && checked && requestOverlayPermission()) return;
-                OverlayWidgetService.restart(context);
+    private void rebuildWidgetDialogSettings() {
+        if (widgetDialogSettings == null || !isAdded()) return;
+        widgetDialogSettings.removeAllViews();
+        if (dialogOverlayCard != null) {
+            populateOverlayDialogSettings(dialogOverlayCard, widgetDialogSettings);
+        } else {
+            populateAppWidgetDialogSettings(widgetDialogKey, dialogAppWidgetInstances,
+                    widgetDialogSettings);
+        }
+    }
+
+    private void populateAppWidgetDialogSettings(String key, List<AppWidgetSetting> instances,
+                                                  LinearLayout body) {
+        if (key == null || instances == null || instances.isEmpty()) return;
+        Context c = requireContext();
+        addSharedSettings(key, body, true);
+        if (instances.stream().anyMatch(instance -> hasAppWidgetOptions(c, instance.layout()))) {
+            if (instances.size() == 1) {
+                addAppWidgetOptions(c, body, instances.get(0));
+            } else {
+                addAppWidgetSelector(c, body, key, instances);
+            }
+        }
+        if (WidgetsCommon.SIZE_HEATING.equals(key)) addHeatingSettings(c, body, false);
+    }
+
+    private void populateOverlayDialogSettings(OverlayCard card, LinearLayout body) {
+        Context c = requireContext();
+        final String key = card.key;
+        final String selectedKey = card.selectedKey();
+        if (card.variants != null) {
+            FlymeSegmentedGroup format = (FlymeSegmentedGroup) getLayoutInflater().inflate(
+                    R.layout.item_overlay_widget_variants, body, false);
+            ((TextView) format.findViewById(R.id.overlayVariantDefault))
+                    .setText(card.variants.primaryLabel());
+            ((TextView) format.findViewById(R.id.overlayVariantAlternate))
+                    .setText(card.variants.alternateLabel());
+            format.check(card.alternateSelected()
+                    ? R.id.overlayVariantAlternate : R.id.overlayVariantDefault);
+            format.addOnButtonCheckedListener((group, id, checked) -> {
+                if (binding || !checked) return;
+                boolean useAlternate = id == R.id.overlayVariantAlternate;
+                Prefs.setOverlayVariant(c, key, card.variants.alternate(), useAlternate, true);
+                card.refresh();
+                OverlayWidgetService.restart(c);
+                rebuildWidgetDialogSettings();
+                renderWidgetDialogPreview();
             });
-            options.addView(pin);
-            if (apps) addAppsSettings(context, options);
-
-            addPercentRow(options, R.string.widgets_overlay_alpha, 0, 100,
-                    Prefs.overlayAlphaPct(context, selectedKey), false,
-                    pct -> Prefs.setOverlayAlphaPct(context, selectedKey, pct), restart);
-
-            Prefs.OverlayCells cells = Prefs.overlayCells(context, selectedKey);
-            if (WidgetsCommon.SIZE_VENT.equals(selectedKey) || WidgetsCommon.SIZE_HEATING.equals(selectedKey)) {
-                FlymeSegmentedGroup formats = (FlymeSegmentedGroup) getLayoutInflater().inflate(
-                        R.layout.item_overlay_cell_format, options, false);
-                formats.check(switch (cells) {
-                    case ROW -> R.id.overlayCellsRow;
-                    case COLUMN -> R.id.overlayCellsColumn;
-                    case DEFAULT -> R.id.overlayCellsDefault;
-                });
-                formats.addOnButtonCheckedListener((group, id, checked) -> {
-                    if (!checked || binding) return;
-                    Prefs.setOverlayCells(context, selectedKey, id == R.id.overlayCellsRow ? Prefs.OverlayCells.ROW
-                            : id == R.id.overlayCellsColumn ? Prefs.OverlayCells.COLUMN : Prefs.OverlayCells.DEFAULT);
-                    configure(selectedKey);
-                    restart.run();
-                });
-                options.addView(formats);
-            }
-            if (cells == Prefs.OverlayCells.DEFAULT && WidgetCatalog.verticalLayout(selectedKey) != 0) {
-                FlymeSwitchRow vertical = new FlymeSwitchRow(context);
-                vertical.setText(getString(R.string.widgets_overlay_vertical));
-                vertical.setChecked(Prefs.overlayVertical(context, selectedKey));
-                vertical.setOnCheckedChangeListener((button, checked) -> {
-                    Prefs.setOverlayVertical(context, selectedKey, checked);
-                    configure(selectedKey);
-                    restart.run();
-                });
-                options.addView(vertical);
-            }
-            if (WidgetsCommon.SIZE_TEMP.equals(key) && !Prefs.overlayVertical(context, key)) {
-                FlymeSwitchRow wide = new FlymeSwitchRow(context);
-                wide.setText(getString(R.string.widgets_overlay_wide_temperature));
-                wide.setChecked(Prefs.overlayWideTemperature(context));
-                wide.setOnCheckedChangeListener((button, checked) -> {
-                    if (binding) return;
-                    Prefs.setOverlayWideTemperature(context, checked);
-                    restart.run();
-                });
-                options.addView(wide);
-            }
-            if (WidgetsCommon.isStandaloneVehicleButton(selectedKey)) {
-                addIconLabels(context, options, selectedKey,
-                        () -> OverlayWidgetService.requestUpdate(context));
-            }
-            if (WidgetsCommon.SIZE_HEATING.equals(key)) addHeatingSettings(context, options, cells != Prefs.OverlayCells.DEFAULT);
-            updateAppearance();
+            body.addView(format);
         }
 
-        void updateAppearance() {
-            boolean glass = usesGlass(context);
-            if (sizeRow != null) {
-                sizeRow.setVisibility(View.VISIBLE);
-                if (configuredKey != null) {
-                    boolean speed = WidgetsCommon.SIZE_SPEED.equals(key);
-                    int override = Prefs.overlaySizeOverridePct(context, configuredKey);
-                    int pct = Prefs.widgetsGlobalSize(context)
-                            ? (override > 0 ? override : Prefs.overlayGlobalSizePct(context))
-                            : (speed ? Prefs.widgetSizePct(context, configuredKey)
-                                    : Prefs.overlaySizePct(context, configuredKey));
-                    SeekBar seek = sizeRow.findViewById(R.id.widgetIconSize);
-                    TextView value = sizeRow.findViewById(R.id.widgetIconSizeValue);
-                    if (seek != null) seek.setProgress(pct);
-                    if (value != null) value.setText(getString(R.string.widgets_percent_fmt, pct));
-                }
+        final boolean apps = WidgetsCommon.SIZE_APPS.equals(key);
+        final boolean speed = WidgetsCommon.SIZE_SPEED.equals(key);
+        final boolean globalSize = Prefs.widgetsGlobalSize(c);
+        int sizePct = overlayPreviewSizePct(c, selectedKey);
+        Runnable restart = () -> {
+            OverlayWidgetService.restart(c);
+            renderWidgetDialogPreview();
+        };
+        addPercentRow(body,
+                speed ? R.string.widgets_speed_size : R.string.widgets_overlay_size,
+                Prefs.WIDGET_SIZE_MIN_PCT,
+                (speed || globalSize) ? Prefs.WIDGET_SIZE_MAX_PCT : 200,
+                sizePct, true, pct -> {
+                    if (Prefs.widgetsGlobalSize(c)) {
+                        Prefs.setOverlaySizeOverridePct(c, selectedKey, pct);
+                    } else if (speed) {
+                        Prefs.setWidgetSizePct(c, selectedKey, pct);
+                    } else {
+                        Prefs.setOverlaySizePct(c, selectedKey, pct);
+                    }
+                }, restart);
+        if (globalSize) {
+            TextView auto = new TextView(c);
+            auto.setText(R.string.widgets_size_auto);
+            auto.setTextColor(c.getColor(R.color.flyme_blue));
+            auto.setTextSize(18f);
+            auto.setGravity(Gravity.END);
+            auto.setPadding(0, dp(c, 4), 0, dp(c, 4));
+            auto.setOnClickListener(v -> {
+                Prefs.setOverlaySizeOverridePct(c, selectedKey, -1);
+                rebuildWidgetDialogSettings();
+                restart.run();
+            });
+            body.addView(auto);
+        }
+
+        addSharedSettings(key, body, false);
+
+        FlymeSwitchRow pin = new FlymeSwitchRow(c);
+        pin.setText(getString(R.string.widgets_pin_over_apps));
+        pin.setChecked(Prefs.overlayPinned(c, selectedKey));
+        pin.setOnCheckedChangeListener((button, checked) -> {
+            if (binding) return;
+            Prefs.setOverlayPinned(c, selectedKey, checked);
+            if (apps && checked && requestOverlayPermission()) return;
+            OverlayWidgetService.restart(c);
+        });
+        body.addView(pin);
+        if (apps) addAppsSettings(c, body);
+
+        addPercentRow(body, R.string.widgets_overlay_alpha, 0, 100,
+                Prefs.overlayAlphaPct(c, selectedKey), false,
+                pct -> Prefs.setOverlayAlphaPct(c, selectedKey, pct), restart);
+
+        Prefs.OverlayCells cells = Prefs.overlayCells(c, selectedKey);
+        if (WidgetsCommon.SIZE_VENT.equals(selectedKey)
+                || WidgetsCommon.SIZE_HEATING.equals(selectedKey)) {
+            FlymeSegmentedGroup formats = (FlymeSegmentedGroup) getLayoutInflater().inflate(
+                    R.layout.item_overlay_cell_format, body, false);
+            formats.check(switch (cells) {
+                case ROW -> R.id.overlayCellsRow;
+                case COLUMN -> R.id.overlayCellsColumn;
+                case DEFAULT -> R.id.overlayCellsDefault;
+            });
+            formats.addOnButtonCheckedListener((group, id, checked) -> {
+                if (!checked || binding) return;
+                Prefs.setOverlayCells(c, selectedKey,
+                        id == R.id.overlayCellsRow ? Prefs.OverlayCells.ROW
+                                : id == R.id.overlayCellsColumn ? Prefs.OverlayCells.COLUMN
+                                : Prefs.OverlayCells.DEFAULT);
+                rebuildWidgetDialogSettings();
+                restart.run();
+            });
+            body.addView(formats);
+        }
+        if (cells == Prefs.OverlayCells.DEFAULT && WidgetCatalog.verticalLayout(selectedKey) != 0) {
+            FlymeSwitchRow vertical = new FlymeSwitchRow(c);
+            vertical.setText(getString(R.string.widgets_overlay_vertical));
+            vertical.setChecked(Prefs.overlayVertical(c, selectedKey));
+            vertical.setOnCheckedChangeListener((button, checked) -> {
+                Prefs.setOverlayVertical(c, selectedKey, checked);
+                rebuildWidgetDialogSettings();
+                restart.run();
+            });
+            body.addView(vertical);
+        }
+        if (WidgetsCommon.SIZE_TEMP.equals(key) && !Prefs.overlayVertical(c, key)) {
+            FlymeSwitchRow wide = new FlymeSwitchRow(c);
+            wide.setText(getString(R.string.widgets_overlay_wide_temperature));
+            wide.setChecked(Prefs.overlayWideTemperature(c));
+            wide.setOnCheckedChangeListener((button, checked) -> {
+                if (binding) return;
+                Prefs.setOverlayWideTemperature(c, checked);
+                restart.run();
+            });
+            body.addView(wide);
+        }
+        if (WidgetsCommon.isStandaloneVehicleButton(selectedKey)) {
+            addIconLabels(c, body, selectedKey,
+                    () -> OverlayWidgetService.requestUpdate(c));
+        }
+        if (WidgetsCommon.SIZE_HEATING.equals(key)) {
+            addHeatingSettings(c, body, cells != Prefs.OverlayCells.DEFAULT);
+        }
+    }
+
+    private int overlayPreviewSizePct(Context c, String key) {
+        boolean speed = WidgetsCommon.SIZE_SPEED.equals(key);
+        boolean global = Prefs.widgetsGlobalSize(c);
+        int override = Prefs.overlaySizeOverridePct(c, key);
+        if (global) return override > 0 ? override : Prefs.overlayGlobalSizePct(c);
+        return speed ? Prefs.widgetSizePct(c, key) : Prefs.overlaySizePct(c, key);
+    }
+
+    private AppWidgetSetting widgetDialogSetting() {
+        if (dialogAppWidgetInstances == null || dialogAppWidgetInstances.isEmpty()) return null;
+        Integer selected = selectedAppWidgets.get(widgetDialogKey);
+        if (selected != null) {
+            for (AppWidgetSetting instance : dialogAppWidgetInstances) {
+                if (instance.id() == selected) return instance;
             }
         }
+        return dialogAppWidgetInstances.get(0);
+    }
+
+    private int widgetDialogLayout() {
+        if (!widgetDialogStandard) return widgetDialogLayout;
+        AppWidgetSetting setting = widgetDialogSetting();
+        return setting == null ? widgetDialogLayout : setting.layout();
+    }
+
+    private void renderWidgetDialogPreview() {
+        if (!isAdded() || widgetDialog == null || widgetPreviewHost == null) return;
+        Context c = requireContext();
+        String key = widgetDialogKey;
+        if (!widgetDialogStandard && dialogOverlayCard != null) {
+            key = dialogOverlayCard.selectedKey();
+        }
+        View preview;
+        int targetW;
+        int targetH;
+        if (widgetDialogStandard) {
+            AppWidgetSetting setting = widgetDialogSetting();
+            int wDp = setting == null ? 180 : Math.max(60, setting.widthDp());
+            int hDp = setting == null ? 100 : Math.max(40, setting.heightDp());
+            targetW = dp(c, wDp);
+            targetH = dp(c, hDp);
+            preview = WidgetPreviewFactory.appWidgetPreview(c, key, widgetDialogLayout());
+        } else {
+            int[] size = WidgetPreviewFactory.overlaySize(c, key);
+            targetW = Math.max(1, size[0]);
+            targetH = Math.max(1, size[1]);
+            preview = WidgetPreviewFactory.overlayPreview(c, key);
+        }
+        if (preview == null) return;
+        int maxW = widgetPreviewHost.getWidth() - dp(c, 24);
+        int maxH = widgetPreviewHost.getHeight() - dp(c, 24);
+        if (maxW <= 0) maxW = dp(c, 360);
+        if (maxH <= 0) maxH = dp(c, 420);
+        preview.measure(
+                View.MeasureSpec.makeMeasureSpec(targetW, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(targetH, View.MeasureSpec.EXACTLY));
+        int pw = Math.max(1, preview.getMeasuredWidth());
+        int ph = Math.max(1, preview.getMeasuredHeight());
+        float fit = Math.min(maxW / (float) pw, maxH / (float) ph);
+        float scale;
+        if (widgetDialogStandard) {
+            scale = Math.min(1f, fit);
+        } else {
+            float factor = Math.max(0.4f, Math.min(1.5f,
+                    overlayPreviewSizePct(c, key) / 100f));
+            scale = Math.max(0.15f, Math.min(fit, fit * 0.85f * factor));
+        }
+        widgetPreviewHost.removeAllViews();
+        preview.setPivotX(pw / 2f);
+        preview.setPivotY(ph / 2f);
+        preview.setScaleX(scale);
+        preview.setScaleY(scale);
+        widgetPreviewHost.addView(preview,
+                new FrameLayout.LayoutParams(pw, ph, Gravity.CENTER));
+        widgetPreviewHost.requestLayout();
+    }
+
+    private int dp(Context c, int value) {
+        return Math.round(value * c.getResources().getDisplayMetrics().density);
     }
 
     private boolean requestOverlayPermission() {
@@ -1167,8 +1479,8 @@ public final class WidgetsFragment extends Fragment {
         binding = false;
 
         updateClockPreview();
-        updateModeUi(true);
-        if (Boolean.TRUE.equals(showingOverlay) && rangeSettings.isShown()) refreshRangeInfo();
+        applySection();
+        if (overlaySection && rangeSettings.isShown()) refreshRangeInfo();
     }
 
     private void wireRangeReset(Context c) {
@@ -1204,31 +1516,29 @@ public final class WidgetsFragment extends Fragment {
         info.setVisibility(View.VISIBLE);
     }
 
-    private void updateModeUi(boolean refreshStandard) {
-        if (!isAdded() || modeGroup == null) return;
-        Context c = requireContext();
-        int mode = WidgetModes.current(c);
-        binding = true;
-        modeGroup.check(mode == Prefs.WIDGET_MODE_STOCK
-                ? R.id.widgetModeStock : R.id.widgetModeThird);
-        binding = false;
+    /** Switches the visible subsection without touching the active widget mode. */
+    public void showSection(boolean overlay) {
+        overlaySection = overlay;
+        if (getView() != null) applySection();
+    }
 
-        boolean stock = mode == Prefs.WIDGET_MODE_STOCK;
-        boolean modeChanged = showingOverlay == null || showingOverlay != stock;
-        showingOverlay = stock;
-        overlayPanel.setVisibility(stock ? View.VISIBLE : View.GONE);
-        standardPanel.setVisibility(stock ? View.GONE : View.VISIBLE);
-        if (modeChanged) {
-            resetOverlayRows();
+    private void applySection() {
+        if (!isAdded() || overlayPanel == null || standardPanel == null) return;
+        Context c = requireContext();
+        boolean overlay = overlaySection;
+        showingOverlay = overlay;
+        if (appearanceCard != null) appearanceCard.setVisibility(overlay ? View.VISIBLE : View.GONE);
+        overlayPanel.setVisibility(overlay ? View.VISIBLE : View.GONE);
+        standardPanel.setVisibility(overlay ? View.GONE : View.VISIBLE);
+        if (overlay) {
             standardList.removeAllViews();
-        }
-        updateAppsUi();
-        if (stock) {
             ensureOverlayRows(c);
             for (OverlayCard card : overlayCards) card.refresh();
-        } else if (modeChanged || refreshStandard) {
+        } else {
+            resetOverlayRows();
             renderStandardWidgets(c);
         }
+        updateAppsUi();
     }
 
     private void updateAppsUi() {
@@ -1330,19 +1640,30 @@ public final class WidgetsFragment extends Fragment {
     @Override
     public void onResume() {
         super.onResume();
+        Prefs.get(requireContext()).registerOnSharedPreferenceChangeListener(prefListener);
         View view = requireView();
         updateAll();
         view.postDelayed(() -> {
-            if (getView() != view) return;
+            if (!isResumed() || getView() != view) return;
             OverlayWidgetService.sync(requireContext());
-            updateModeUi(false);
+            applySection();
         }, 100);
     }
 
     @Override
+    public void onPause() {
+        Prefs.get(requireContext()).unregisterOnSharedPreferenceChangeListener(prefListener);
+        dismissWidgetDialog();
+        super.onPause();
+    }
+
+    @Override
     public void onDestroyView() {
+        dialogRenderHandler.removeCallbacks(dialogRender);
+        dismissWidgetDialog();
         resetOverlayRows();
         standardList.removeAllViews();
+        resetCardRows();
         individualIconLabels.clear();
         appsCount = null;
         appsSelect = null;

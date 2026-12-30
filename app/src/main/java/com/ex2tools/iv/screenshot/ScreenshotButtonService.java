@@ -24,6 +24,9 @@ import com.ex2tools.iv.R;
 
 public final class ScreenshotButtonService extends Service {
 
+    private static volatile boolean screenCleanHidden;
+    private static volatile ScreenshotButtonService active;
+
     private WindowManager windowManager;
     private ImageView button;
     private WindowManager.LayoutParams lp;
@@ -54,9 +57,20 @@ public final class ScreenshotButtonService extends Service {
         else stop(c);
     }
 
+    public static void setScreenCleanHidden(boolean hidden) {
+        screenCleanHidden = hidden;
+        ScreenshotButtonService service = active;
+        if (service != null) service.applyScreenCleanHidden();
+    }
+
+    private void applyScreenCleanHidden() {
+        if (button != null) button.setVisibility(screenCleanHidden ? View.GONE : View.VISIBLE);
+    }
+
     @Override
     public void onCreate() {
         super.onCreate();
+        active = this;
         startForeground(NotificationHelper.ID_SCREENSHOT_BUTTON,
                 NotificationHelper.screenshotButton(this));
         windowManager = (WindowManager) getSystemService(WINDOW_SERVICE);
@@ -134,6 +148,7 @@ public final class ScreenshotButtonService extends Service {
             });
 
             windowManager.addView(button, lp);
+            if (screenCleanHidden) button.setVisibility(View.GONE);
         } catch (Throwable t) {
             LogStore.add(this, "screenshot button add failed: " + t);
             stopSelf();
@@ -151,7 +166,7 @@ public final class ScreenshotButtonService extends Service {
     }
 
     private void showButton() {
-        if (button != null) button.setVisibility(View.VISIBLE);
+        if (button != null) button.setVisibility(screenCleanHidden ? View.GONE : View.VISIBLE);
     }
 
     private int dp(int value) {
@@ -168,6 +183,7 @@ public final class ScreenshotButtonService extends Service {
 
     @Override
     public void onDestroy() {
+        if (active == this) active = null;
         if (button != null && windowManager != null) {
             try {
                 windowManager.removeView(button);

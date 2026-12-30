@@ -57,7 +57,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 public final class StatusIconService extends Service {
 
-    private static final int WATCHDOG_ID = 15030;
+    private static final int WATCHDOG_ID = 15000;
     private static final long WIFI_WAKE_DELAY_MS = 3000L;
 
     private static final int NOTIF_TEMP = 15021;
@@ -66,27 +66,36 @@ public final class StatusIconService extends Service {
     private static final int NOTIF_TRIP = 15026;
     private static final int NOTIF_WIFI = 15024;
     private static final int NOTIF_BRIGHTNESS = 15022;
+    private static final int NOTIF_AUX12V = 15025;
     private static final int LEGACY_NOTIF_THEME = 15023;
+    // test5 posted the date as a status icon; the clock date is now drawn by
+    // the SystemUI plugin instead, so only the cleanup id remains.
+    private static final int LEGACY_NOTIF_DATE = 15027;
     private static final int NOTIF_USB_HIDE = 15029;
     private static final int NOTIF_OVERLAY_TOGGLE = 15030;
+    private static final int NOTIF_CPU = 15031;
+    private static final int NOTIF_SPLIT = 15032;
 
+    // Fixed icon ids, kept in our own range (outside stock Geely/Flyme ids).
     private static final int ICON_TEMP = 15;
     private static final int ICON_BATTERY = 97;
     private static final int ICON_TOTAL = 96;
     private static final int ICON_TRIP = 94;
     private static final int ICON_WIFI = 98;
     private static final int ICON_BRIGHTNESS = 99;
+    private static final int ICON_AUX12V = 95;
     private static final int ICON_USB = 4;
     private static final int ICON_OVERLAY_TOGGLE = 93;
+    private static final int ICON_CPU = 92;
+    private static final int ICON_SPLIT = 91;
+    private static final int CPU_WIDTH_DP = 116;
 
-    private static final int RANK_TEMP = 22;
-    private static final int RANK_TRIP = 23;
-    private static final int RANK_BRIGHTNESS = 30;
-    private static final int RANK_WIFI = 31;
-    private static final int RANK_BATTERY = 32;
-    private static final int RANK_TOTAL = 33;
-    private static final int RANK_USB = 34;
-    private static final int RANK_OVERLAY_TOGGLE = 35;
+    // Stable rank slots for the user-ordered status icons. Slots 24..26 belong
+    // to stock icons (charging/authority/usb), so they are intentionally skipped.
+    private static final int[] RANK_POOL = {
+            22, 23, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38
+    };
+    private static final int RANK_USB = 40;
 
     private static final String CHANNEL_TEMP = "central_ex_status_temp";
     private static final String CHANNEL_WIFI = "central_ex_status_wifi";
@@ -100,15 +109,15 @@ public final class StatusIconService extends Service {
     private static final int WIFI_LEVEL3 = 5;
     private static final int WIFI_LEVEL4 = 6;
 
-    private static final int BAT_GREEN = -14696587;
-    private static final int BAT_ORANGE = -30208;
-
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
     private final AtomicBoolean busy = new AtomicBoolean(false);
     private final Map<Integer, Integer> lastRank = new HashMap<>();
+    private final Map<Integer, String> lastSig = new HashMap<>();
     private final java.util.List<PendingStatus> pendingStatus = new java.util.ArrayList<>();
     private boolean batchingStatus;
+    private volatile boolean forceRepost;
+    private int tickCount;
 
     private boolean wifiWakeReceiverRegistered;
     private boolean phoneReceiverRegistered;
@@ -224,6 +233,10 @@ public final class StatusIconService extends Service {
     private final Runnable tick = new Runnable() {
         @Override
         public void run() {
+            // SystemUI may be recreated (theme, date plugin restart, crash). In that
+            // case old notifications are not enough; repost all custom icons
+            // periodically as well as immediately on any sync.
+            if (++tickCount % 4 == 0) forceRepost = true;
             requestUpdate();
             if (Prefs.statusHasPeriodicIcons(StatusIconService.this)
                     || Prefs.hideUsbIcon(StatusIconService.this)) {
@@ -242,6 +255,7 @@ public final class StatusIconService extends Service {
 
     private static void start(Context c, boolean repost) {
         try {
+            StatusOrderSetting.sync(c);
             Intent i = new Intent(c, StatusIconService.class);
             i.putExtra("repost", repost);
             ContextCompat.startForegroundService(c, i);
@@ -259,7 +273,7 @@ public final class StatusIconService extends Service {
 
     public static void sync(Context c) {
         if (Prefs.statusAny(c) || Prefs.hideUsbIcon(c)) {
-            start(c);
+            start(c, true);
         } else {
             stop(c);
             cancelNotifications(c);
@@ -271,8 +285,8 @@ public final class StatusIconService extends Service {
             NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
             if (nm == null) return;
             for (int id : new int[]{NOTIF_TEMP, NOTIF_BATTERY, NOTIF_TOTAL, NOTIF_TRIP,
-                    NOTIF_WIFI, NOTIF_BRIGHTNESS, NOTIF_USB_HIDE, NOTIF_OVERLAY_TOGGLE,
-                    LEGACY_NOTIF_THEME, 18020, 18024, 18026, 18028, 18021}) {
+                    NOTIF_WIFI, NOTIF_BRIGHTNESS, NOTIF_AUX12V, LEGACY_NOTIF_DATE, NOTIF_USB_HIDE,
+                    NOTIF_OVERLAY_TOGGLE, NOTIF_CPU, NOTIF_SPLIT, LEGACY_NOTIF_THEME, 18020, 18024, 18026, 18028, 18021}) {
                 nm.cancel(id);
             }
             for (int base = 16000; base <= 16990; base += 10) {
@@ -321,6 +335,13 @@ public final class StatusIconService extends Service {
         }
         getContentResolver().registerContentObserver(
                 Settings.System.getUriFor(Settings.System.SCREEN_BRIGHTNESS), false, brightnessObserver);
+        try {
+            getContentResolver().registerContentObserver(
+                    Settings.System.getUriFor(Settings.System.SCREEN_BRIGHTNESS_MODE), false, brightnessObserver);
+            getContentResolver().registerContentObserver(
+                    Settings.System.getUriFor("dim_screen"), false, brightnessObserver);
+        } catch (Throwable ignored) {
+        }
         reconcileBrightnessReturn();
         Prefs.get(this).registerOnSharedPreferenceChangeListener(brightnessPrefsListener);
         Prefs.get(this).registerOnSharedPreferenceChangeListener(callPrefsListener);
@@ -378,6 +399,10 @@ public final class StatusIconService extends Service {
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         boolean repost = intent != null && intent.getBooleanExtra("repost", false);
+        // Every start/sync must refresh the notification payloads: SystemUI can
+        // drop or cache custom top-bar icons, and unchanged signatures would
+        // otherwise keep them missing until some unrelated setting changes.
+        forceRepost = true;
         brightnessNeedsRepost |= repost;
         scheduleBrightnessRefresh();
         startSocWatch();
@@ -451,6 +476,10 @@ public final class StatusIconService extends Service {
             stopSelf();
             return;
         }
+        if (forceRepost) {
+            lastSig.clear();
+            forceRepost = false;
+        }
         startSocWatch();
         pendingStatus.clear();
         batchingStatus = true;
@@ -461,10 +490,16 @@ public final class StatusIconService extends Service {
             } else {
                 cancel(NOTIF_TEMP);
             }
+            cancel(LEGACY_NOTIF_DATE);
             if (Prefs.statusBattery(this)) {
                 postBattery();
             } else {
                 cancel(NOTIF_BATTERY);
+            }
+            if (Prefs.statusAux12v(this)) {
+                postAux12v();
+            } else {
+                cancel(NOTIF_AUX12V);
             }
             if (Prefs.statusTotalKm(this)) {
                 postTotal();
@@ -491,13 +526,23 @@ public final class StatusIconService extends Service {
             } else {
                 cancel(NOTIF_OVERLAY_TOGGLE);
             }
+            if (Prefs.statusCpu(this)) {
+                postCpu();
+            } else {
+                cancel(NOTIF_CPU);
+            }
+            if (Prefs.statusSplit(this)) {
+                postSplit();
+            } else {
+                cancel(NOTIF_SPLIT);
+            }
             if (Prefs.hideUsbIcon(this)) {
                 boolean wasHidden = postHidden;
                 postHidden = true;
                 postStatusIcon(NOTIF_USB_HIDE, ICON_USB, RANK_USB,
                         "StatusIcon_Usb", CHANNEL_TEMP,
                         getString(R.string.usb_icon_hide_title), "",
-                        transparentIcon(), NotificationHelper.openApp(this));
+                        transparentIcon(), NotificationHelper.openApp(this), "usb");
                 postHidden = wasHidden;
             } else {
                 cancel(NOTIF_USB_HIDE);
@@ -515,51 +560,80 @@ public final class StatusIconService extends Service {
         }
     }
 
+    /** Stable rank slots; 24..26 belong to stock icons (charge/authority/usb). */
+    /** Stable rank pool; index in the user's order gives the position. */
+    private int rankFor(String key) {
+        java.util.List<String> order = Prefs.statusOrder(this);
+        int index = order.indexOf(key);
+        if (index < 0) index = 0;
+        return RANK_POOL[Math.min(index, RANK_POOL.length - 1)];
+    }
+
     private void postTemp() {
         float value = Telemetry.outsideTemp(this);
         boolean valid = !Float.isNaN(value);
         String formatted = String.format(Locale.US, "%.1f", value);
         String main = valid ? formatted : "?";
         String unit = valid ? "°C" : "";
-        int color = -1;
-        Icon icon = textIcon(main, unit, color, 10, true, false);
+        Icon icon = StatusIconPainter.text(main, unit);
         String text = valid
                 ? getString(R.string.status_temp_text, formatted)
                 : getString(R.string.status_unavailable);
-        postStatusIcon(NOTIF_TEMP, ICON_TEMP, RANK_TEMP,
+        postStatusIcon(NOTIF_TEMP, ICON_TEMP, rankFor("temp"),
                 "StatusIcon_OutsideTemperature", CHANNEL_TEMP,
                 getString(R.string.status_temp_title), text, icon,
-                NotificationHelper.openApp(this));
+                NotificationHelper.openApp(this), main);
     }
 
     private void postBattery() {
         int soc = Telemetry.soc(this);
-        boolean valid = soc >= 0;
-        String main = valid ? String.valueOf(soc) : "?";
+        float raw = Prefs.statusBatteryTenths(this) ? Telemetry.socRaw(this) : Float.NaN;
+        boolean tenths = !Float.isNaN(raw);
+        boolean valid = tenths || soc >= 0;
+        float value = tenths ? raw : soc;
+        String main;
+        if (!valid) main = "?";
+        else if (tenths) main = String.format(Locale.US, "%.1f", raw);
+        else main = String.valueOf(soc);
         String unit = valid ? "%" : "";
-        int color = !valid ? -1 : soc >= 80 ? BAT_GREEN : soc < 20 ? BAT_ORANGE : -1;
-        Icon icon = textIcon(main, unit, color, 10, true, false);
-        String text = valid
-                ? getString(R.string.battery_value, soc)
-                : getString(R.string.status_unavailable);
-        postStatusIcon(NOTIF_BATTERY, ICON_BATTERY, RANK_BATTERY,
+        Icon icon = StatusIconPainter.text(main, unit);
+        String text;
+        if (!valid) text = getString(R.string.status_unavailable);
+        else if (tenths) text = getString(R.string.status_battery_tenths_text, main);
+        else text = getString(R.string.battery_value, soc);
+        postStatusIcon(NOTIF_BATTERY, ICON_BATTERY, rankFor("battery"),
                 "StatusIcon_BatteryPercent", CHANNEL_TEMP,
                 getString(R.string.status_battery_desc), text, icon,
-                NotificationHelper.openApp(this));
+                NotificationHelper.openApp(this), main);
+    }
+
+    private void postAux12v() {
+        float value = Telemetry.aux12v(this);
+        boolean valid = !Float.isNaN(value);
+        String main = valid ? String.format(Locale.US, "%.1f", value) : "?";
+        String unit = valid ? "В" : "";
+        Icon icon = StatusIconPainter.text(main, unit);
+        String text = valid
+                ? getString(R.string.status_aux12v_text, main)
+                : getString(R.string.status_unavailable);
+        postStatusIcon(NOTIF_AUX12V, ICON_AUX12V, rankFor("aux12v"),
+                "StatusIcon_Aux12v", CHANNEL_TEMP,
+                getString(R.string.status_aux12v_title), text, icon,
+                NotificationHelper.openApp(this), main);
     }
 
     private void postTotal() {
         float odo = Telemetry.odometerKm(this);
         boolean valid = !Float.isNaN(odo);
         String main = valid ? String.valueOf(Math.round(odo)) : "?";
-        Icon icon = textIcon(main, "", -1, 2, false, true);
+        Icon icon = StatusIconPainter.text(main, "");
         String text = valid
                 ? getString(R.string.status_total_text, Math.round(odo))
                 : getString(R.string.status_unavailable);
-        postStatusIcon(NOTIF_TOTAL, ICON_TOTAL, RANK_TOTAL,
+        postStatusIcon(NOTIF_TOTAL, ICON_TOTAL, rankFor("total"),
                 "StatusIcon_TotalMileage", CHANNEL_TEMP,
                 getString(R.string.status_total_title), text, icon,
-                NotificationHelper.openApp(this));
+                NotificationHelper.openApp(this), main);
     }
 
     private void postTrip() {
@@ -575,21 +649,21 @@ public final class StatusIconService extends Service {
             trip = Math.max(0f, odo - start);
         }
         String main = valid ? String.format(Locale.US, "%.1f", trip) : "?";
-        Icon icon = textIcon(main, "", -1, 2, false, true);
+        Icon icon = StatusIconPainter.text(main, "");
         String text = valid
                 ? getString(R.string.status_trip_text, main)
                 : getString(R.string.status_unavailable);
         Intent reset = new Intent(this, TripResetService.class);
         PendingIntent pending = PendingIntent.getForegroundService(this, ICON_TRIP, reset,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-        postStatusIcon(NOTIF_TRIP, ICON_TRIP, RANK_TRIP,
+        postStatusIcon(NOTIF_TRIP, ICON_TRIP, rankFor("trip"),
                 "StatusIcon_TripMileage", CHANNEL_TEMP,
-                getString(R.string.status_trip_title), text, icon, pending);
+                getString(R.string.status_trip_title), text, icon, pending, main);
     }
 
     private void postWifi() {
         int level = computeWifiLevel();
-        Icon icon = Icon.createWithBitmap(wifiBitmap(level));
+        Icon icon = StatusIconPainter.wifi(level);
         String text = level == WIFI_OFF
                 ? getString(R.string.status_wifi_off)
                 : level == WIFI_SEARCHING
@@ -598,23 +672,63 @@ public final class StatusIconService extends Service {
         PendingIntent pending = PendingIntent.getBroadcast(this, ICON_WIFI,
                 new Intent(this, WifiActionReceiver.class),
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-        postStatusIcon(NOTIF_WIFI, ICON_WIFI, RANK_WIFI,
+        postStatusIcon(NOTIF_WIFI, ICON_WIFI, rankFor("wifi"),
                 "StatusIcon_WifiApply", CHANNEL_WIFI,
-                getString(R.string.status_wifi_title), text, icon, pending);
+                getString(R.string.status_wifi_title), text, icon, pending,
+                String.valueOf(level));
+    }
+
+    private void postCpu() {
+        postCpu(false);
+    }
+
+    private void postCpu(boolean retry) {
+        CpuTelemetry.Reading reading = CpuTelemetry.sample(this);
+        Integer load = reading == null ? null : reading.loadPercent;
+        Integer temp = reading == null ? null : reading.temperatureCelsius;
+        String loadText = load != null ? load + "%" : "--%";
+        String tempText = temp != null ? temp + "°C" : "--°C";
+        Icon icon = StatusIconPainter.cpu(loadText, tempText,
+                load != null && load >= 85, temp != null && temp >= 75);
+        String text = getString(R.string.status_cpu_text, loadText, tempText);
+        postStatusIcon(NOTIF_CPU, ICON_CPU, rankFor("cpu"),
+                "StatusIcon_CpuThermal", CHANNEL_TEMP,
+                getString(R.string.status_cpu_title), text, icon,
+                NotificationHelper.openApp(this), loadText + " " + tempText);
+        // Первый замер нагрузки задаёт только базовые счётчики (нужен второй через >=3 с).
+        if (load == null && !retry) {
+            handler.postDelayed(() -> {
+                if (Prefs.statusCpu(StatusIconService.this)) postCpu(true);
+            }, 3500L);
+        }
+    }
+
+    private void postSplit() {
+        boolean active = com.ex2tools.iv.split.SplitScreenController.isSplitActive(this);
+        Icon icon = StatusIconPainter.split(active);
+        PendingIntent pending = PendingIntent.getForegroundService(this, ICON_SPLIT,
+                new Intent(this, com.ex2tools.iv.split.SplitScreenService.class)
+                        .setAction(com.ex2tools.iv.split.SplitScreenService.ACTION_SHOW_PANEL),
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        postStatusIcon(NOTIF_SPLIT, ICON_SPLIT, rankFor("split"),
+                "StatusIcon_SplitScreen", CHANNEL_TEMP,
+                getString(R.string.status_split_title),
+                getString(active ? R.string.status_split_active : R.string.status_split_open),
+                icon, pending, active ? "1" : "0");
     }
 
     private void postOverlayToggle() {
         boolean hidden = Prefs.overlayPinnedHidden(this);
-        Icon icon = Icon.createWithBitmap(overlayToggleBitmap(hidden));
+        Icon icon = StatusIconPainter.overlay(hidden);
         PendingIntent pending = PendingIntent.getBroadcast(this, ICON_OVERLAY_TOGGLE,
                 new Intent(this, OverlayToggleReceiver.class),
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-        postStatusIcon(NOTIF_OVERLAY_TOGGLE, ICON_OVERLAY_TOGGLE, RANK_OVERLAY_TOGGLE,
+        postStatusIcon(NOTIF_OVERLAY_TOGGLE, ICON_OVERLAY_TOGGLE, rankFor("overlay"),
                 "StatusIcon_OverlayToggle", CHANNEL_TEMP,
                 getString(R.string.status_overlay_toggle_title),
                 getString(hidden ? R.string.status_overlay_toggle_show
                         : R.string.status_overlay_toggle_hide),
-                icon, pending);
+                icon, pending, hidden ? "1" : "0");
     }
 
     private Bitmap overlayToggleBitmap(boolean hidden) {
@@ -661,26 +775,30 @@ public final class StatusIconService extends Service {
         boolean brighter = SystemControls.wouldIncreaseBrightness(this, nextBrightness);
         if (!repost && lastBrightnessIncrease != null && lastBrightnessIncrease == brighter) return;
 
-        Icon icon = Icon.createWithBitmap(brightnessBitmap(brighter));
+        Icon icon = StatusIconPainter.brightness(this, brighter);
         PendingIntent pending = PendingIntent.getBroadcast(this, ICON_BRIGHTNESS,
                 new Intent(this, BrightnessActionReceiver.class),
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-        if (postStatusIcon(NOTIF_BRIGHTNESS, ICON_BRIGHTNESS, RANK_BRIGHTNESS,
+        if (postStatusIcon(NOTIF_BRIGHTNESS, ICON_BRIGHTNESS, rankFor("brightness"),
                 "StatusIcon_BrightnessApply", CHANNEL_BRIGHTNESS,
                 getString(R.string.status_brightness_title),
-                getString(R.string.status_brightness_text), icon, pending)) {
+                getString(R.string.status_brightness_text), icon, pending,
+                brighter ? "1" : "0")) {
             lastBrightnessIncrease = brighter;
         }
     }
 
     private Icon transparentIcon() {
-        return Icon.createWithBitmap(Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888));
+        return StatusIconPainter.transparent();
     }
 
     private boolean postStatusIcon(int notifId, int iconId, int rank, String describe,
                                 String channel, String title, String text,
-                                Icon icon, PendingIntent pending) {
+                                Icon icon, PendingIntent pending, String extra) {
         if (callActive && !postHidden) return false;
+        String signature = iconId + "|" + rank + "|" + describe + "|" + postHidden
+                + "|" + title + "|" + text + "|" + (extra == null ? "" : extra);
+        if (!forceRepost && signature.equals(lastSig.get(notifId))) return true;
         Integer previous = lastRank.get(notifId);
         if (previous != null && previous != rank) cancel(notifId);
         lastRank.put(notifId, rank);
@@ -703,17 +821,19 @@ public final class StatusIconService extends Service {
             bundle.putInt("flag_status_icon_rank", rank);
             bundle.putInt("flag_status_icon_space_x", 1);
             bundle.putBoolean("flag_status_icon_is_pick_on", false);
-            bundle.putInt("flag_status_icon_specific_width", 0);
+            bundle.putInt("flag_status_icon_specific_width", wideIcon(notifId));
             NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
             LogStore.add(this, "status " + describe + " notif=" + notifId
                     + " icon=" + iconId + " rank=" + rank + " text=" + text
                     + (postHidden ? " hide" : ""));
             if (batchingStatus) {
                 pendingStatus.add(new PendingStatus(notifId, notification));
+                lastSig.put(notifId, signature);
                 return true;
             }
             if (nm == null) return false;
             nm.notify(notifId, notification);
+            lastSig.put(notifId, signature);
             return true;
         } catch (Throwable t) {
             LogStore.add(this, "status icon " + describe + " failed: " + t);
@@ -856,8 +976,8 @@ public final class StatusIconService extends Service {
         float small = base * 0.82f;
         float gap = dp(3);
         int pad = dp(10);
-        float cold = widthFor(paint, base, small, gap, "-40", "°C");
-        float hot = widthFor(paint, base, small, gap, "100", "%");
+        float cold = widthFor(paint, base, small, gap, "-40.0", "°C");
+        float hot = widthFor(paint, base, small, gap, "100.0", "%");
         return (int) Math.max(cold, hot) + pad * 2;
     }
 
@@ -873,6 +993,10 @@ public final class StatusIconService extends Service {
         return (int) (value * getResources().getDisplayMetrics().density + 0.5f);
     }
 
+    private int wideIcon(int notifId) {
+        return notifId == NOTIF_CPU ? dp(CPU_WIDTH_DP) : 0;
+    }
+
     private void cancel(int id) {
         try {
             NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
@@ -880,6 +1004,7 @@ public final class StatusIconService extends Service {
         } catch (Throwable ignored) {
         }
         lastRank.remove(id);
+        lastSig.remove(id);
     }
 
     private void cancelAll() {
@@ -889,12 +1014,15 @@ public final class StatusIconService extends Service {
         cancel(NOTIF_TRIP);
         cancel(NOTIF_WIFI);
         cancel(NOTIF_BRIGHTNESS);
+        cancel(NOTIF_AUX12V);
+        cancel(LEGACY_NOTIF_DATE);
         cancel(NOTIF_USB_HIDE);
         cancel(NOTIF_OVERLAY_TOGGLE);
+        cancel(NOTIF_SPLIT);
     }
 
     private void clearOldNotifications() {
-        for (int id : new int[]{LEGACY_NOTIF_THEME, 18020, 18024, 18026, 18028, 18021}) cancel(id);
+        for (int id : new int[]{LEGACY_NOTIF_THEME, LEGACY_NOTIF_DATE, 18020, 18024, 18026, 18028, 18021}) cancel(id);
         for (int base = 16000; base <= 16990; base += 10) {
             cancel(base + 20);
             cancel(base + 24);

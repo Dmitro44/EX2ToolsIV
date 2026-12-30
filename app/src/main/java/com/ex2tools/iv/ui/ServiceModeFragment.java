@@ -38,6 +38,7 @@ public final class ServiceModeFragment extends Fragment {
     private FlymeSwitchRow triggerLeft;
     private FlymeSwitchRow triggerRight;
     private AppListAdapter adapter;
+    private boolean binding;
 
     @Nullable
     @Override

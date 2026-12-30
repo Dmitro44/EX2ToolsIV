@@ -22,6 +22,8 @@ public final class ScenarioTypes {
     public static final String T_WIFI_OFF = "WIFI_OFF";
     public static final String T_USB_ON = "USB_ON";
     public static final String T_USB_OFF = "USB_OFF";
+    public static final String T_BLUETOOTH_ON = "BLUETOOTH_ON";
+    public static final String T_BLUETOOTH_OFF = "BLUETOOTH_OFF";
     public static final String T_CALL_RINGING = "CALL_RINGING";
     public static final String T_CALL_OFFHOOK = "CALL_OFFHOOK";
     public static final String T_CALL_IDLE = "CALL_IDLE";
@@ -45,6 +47,7 @@ public final class ScenarioTypes {
     public static final String C_TIME = "COND_TIME";
     public static final String C_APP_OPEN = "COND_APP";
     public static final String C_WIFI = "COND_WIFI";
+    public static final String C_BLUETOOTH = "COND_BLUETOOTH";
     public static final String C_CALL = "COND_CALL";
     public static final String C_VARIABLE = "COND_VARIABLE";
     public static final String C_SPEED = "COND_SPEED";
@@ -56,6 +59,8 @@ public final class ScenarioTypes {
     public static final String C_WEEKDAY = "COND_WEEKDAY";
 
     public static final String A_OPEN_APP = "OPEN_APP";
+    public static final String A_MINIMIZE = "MINIMIZE";
+    public static final String A_BLUETOOTH = "BLUETOOTH";
     public static final String A_WAIT = "WAIT";
     public static final String A_HIDE_OVERLAYS = "HIDE_OVERLAYS";
     public static final String A_SET_TEMP = "SET_TEMP";
@@ -63,6 +68,9 @@ public final class ScenarioTypes {
     public static final String A_WHEEL_HEAT = "WHEEL_HEAT";
     public static final String A_SEAT_HEAT = "SEAT_HEAT";
     public static final String A_NOTIFY = "NOTIFY";
+    public static final String A_MEDIA_PLAY_PAUSE = "MEDIA_PLAY_PAUSE";
+    public static final String A_MEDIA_PLAY = "MEDIA_PLAY";
+    public static final String A_MEDIA_PAUSE = "MEDIA_PAUSE";
     public static final String A_SET_VAR = "SET_VAR";
     public static final String A_CHANGE_VAR = "CHANGE_VAR";
     public static final String A_COPY_VAR = "COPY_VAR";
@@ -115,6 +123,8 @@ public final class ScenarioTypes {
             case T_WIFI_OFF -> R.string.scenarios_trigger_wifi_off;
             case T_USB_ON -> R.string.scenarios_trigger_usb_on;
             case T_USB_OFF -> R.string.scenarios_trigger_usb_off;
+            case T_BLUETOOTH_ON -> R.string.scenarios_trigger_bluetooth_on;
+            case T_BLUETOOTH_OFF -> R.string.scenarios_trigger_bluetooth_off;
             case T_CALL_RINGING -> R.string.scenarios_trigger_call_ringing;
             case T_CALL_OFFHOOK -> R.string.scenarios_trigger_call_offhook;
             case T_CALL_IDLE -> R.string.scenarios_trigger_call_idle;
@@ -144,6 +154,7 @@ public final class ScenarioTypes {
             case C_TIME -> R.string.scenarios_condition_time;
             case C_APP_OPEN -> R.string.scenarios_condition_app;
             case C_WIFI -> R.string.scenarios_condition_wifi;
+            case C_BLUETOOTH -> R.string.scenarios_condition_bluetooth;
             case C_CALL -> R.string.scenarios_condition_call;
             case C_VARIABLE -> R.string.scenarios_condition_variable;
             case C_SPEED -> R.string.scenarios_condition_speed;
@@ -161,6 +172,8 @@ public final class ScenarioTypes {
     public static String actionLabel(Context c, String type) {
         int res = switch (type == null ? "" : type) {
             case A_OPEN_APP -> R.string.scenarios_action_open_app;
+            case A_MINIMIZE -> R.string.scenarios_action_minimize;
+            case A_BLUETOOTH -> R.string.scenarios_action_bluetooth;
             case A_WAIT -> R.string.scenarios_action_wait;
             case A_HIDE_OVERLAYS -> R.string.scenarios_action_hide_overlays;
             case A_SET_TEMP -> R.string.scenarios_action_set_temp;
@@ -168,6 +181,9 @@ public final class ScenarioTypes {
             case A_WHEEL_HEAT -> R.string.scenarios_action_wheel_heat;
             case A_SEAT_HEAT -> R.string.scenarios_action_seat_heat;
             case A_NOTIFY -> R.string.scenarios_action_notify;
+            case A_MEDIA_PLAY_PAUSE -> R.string.scenarios_action_media_play_pause;
+            case A_MEDIA_PLAY -> R.string.scenarios_action_media_play;
+            case A_MEDIA_PAUSE -> R.string.scenarios_action_media_pause;
             case A_SET_VAR -> R.string.scenarios_action_set_var;
             case A_CHANGE_VAR -> R.string.scenarios_action_change_var;
             case A_COPY_VAR -> R.string.scenarios_action_copy_var;
@@ -202,7 +218,7 @@ public final class ScenarioTypes {
             case A_TASK_MANAGER -> R.string.scenarios_action_task_manager;
             default -> 0;
         };
-        return res == 0 ? type : c.getString(res);
+        return res == 0 || c == null ? type : c.getString(res);
     }
 
     public static String describe(Context c, ScenarioRule rule) {
@@ -246,6 +262,8 @@ public final class ScenarioTypes {
                         + rule.string("op", "=") + " " + rule.string("value", "");
             case A_OPEN_APP:
                 return label + ": " + appLabel(c, rule.string("package", ""));
+            case A_MINIMIZE:
+                return label + ": " + rule.integer("ms", 1500) + " мс";
             case A_WAIT:
                 return label + ": " + rule.integer("ms", 1000) + " мс";
             case A_SET_TEMP:
@@ -280,10 +298,12 @@ public final class ScenarioTypes {
                 return label + ": до " + rule.integer("timeoutMs", 10000) + " мс";
             case A_RUN_SCENARIO:
                 return label + ": " + rule.string("title", rule.string("id", ""));
+            case C_BLUETOOTH:
             case A_SET_AC:
             case A_SET_RECIRC:
             case A_SET_REAR_DEFROST:
             case A_SET_WINDSHIELD_HEAT:
+            case A_BLUETOOTH:
             case A_CLIMATE:
             case A_NAVFIX:
             case A_TTL65:

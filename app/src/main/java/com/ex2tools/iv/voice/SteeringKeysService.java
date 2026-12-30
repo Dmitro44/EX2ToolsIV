@@ -21,6 +21,7 @@ import com.ex2tools.iv.scenarios.ScenarioService;
 
 /** Button handling runs independently of speech recognition and microphone access. */
 public final class SteeringKeysService extends Service {
+    static final String ACTION_ECARX_KEY = "ecarx.intent.action.ECARX_KEY_RVOICEASSIST_EVENT";
     private final Handler main = new Handler(Looper.getMainLooper());
     private SteeringMode mode;
     private long lastTap;
@@ -28,7 +29,7 @@ public final class SteeringKeysService extends Service {
     private final BroadcastReceiver keys = new BroadcastReceiver() {
         @Override public void onReceive(Context c, Intent i) {
             if (i == null) return;
-            if (VoiceService.ACTION_ECARX_KEY.equals(i.getAction())) {
+            if (ACTION_ECARX_KEY.equals(i.getAction())) {
                 if (!Prefs.steeringClimate(c) || mode == null) return;
                 if (i.getIntExtra("ecarx.extra.ECARX_KEY_ACTION_TYPE", -1) != 0) return;
                 long now = android.os.SystemClock.elapsedRealtime();
@@ -82,7 +83,7 @@ public final class SteeringKeysService extends Service {
                 .setSmallIcon(R.drawable.ic_voice).setContentTitle(getString(R.string.steering_title))
                 .setContentText(getString(R.string.steering_mode_hint)).setOngoing(true).build());
         mode = new SteeringMode(this, main, this::voice);
-        IntentFilter filter = new IntentFilter(VoiceService.ACTION_ECARX_KEY);
+        IntentFilter filter = new IntentFilter(ACTION_ECARX_KEY);
         filter.addAction("com.ex2tools.iv.CLIMATE_STEERING_KEY");
         filter.addCategory(Intent.CATEGORY_DEFAULT);
         if (Build.VERSION.SDK_INT >= 33) {

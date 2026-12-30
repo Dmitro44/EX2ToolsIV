@@ -42,7 +42,7 @@
                 android:layout_marginTop="2dp"
                 android:text="@string/climate_no_data"
                 android:textColor="@color/wg_text"
-                android:textSize="38sp"
+                android:textSize="24sp"
                 android:fontFamily="sans-serif-medium" />
 
             <TextView
@@ -97,7 +97,7 @@
                     android:gravity="center"
                     android:text="@string/climate_no_data"
                     android:textColor="@color/wg_text"
-                    android:textSize="24sp"
+                    android:textSize="38sp"
                     android:fontFamily="sans-serif-medium" />
 
                 <TextView

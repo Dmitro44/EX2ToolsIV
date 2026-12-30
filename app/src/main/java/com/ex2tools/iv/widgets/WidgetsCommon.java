@@ -44,6 +44,7 @@ public final class WidgetsCommon {
     public static final String FRONT_MAX_DEFROST_TOGGLE = "com.ex2tools.iv.widget.FRONT_MAX_DEFROST_TOGGLE";
     public static final String WINDSHIELD_HEAT_TOGGLE = "com.ex2tools.iv.widget.WINDSHIELD_HEAT_TOGGLE";
     public static final String WHEEL_HEAT_TOGGLE = "com.ex2tools.iv.widget.WHEEL_HEAT_TOGGLE";
+    public static final String PARKING_COMFORT_TOGGLE = "com.ex2tools.iv.widget.PARKING_COMFORT_TOGGLE";
     public static final String TRIP_RESET_DIALOG = "com.ex2tools.iv.widget.TRIP_RESET_DIALOG";
     public static final String SEAT_DRIVER_CYCLE = "com.ex2tools.iv.widget.SEAT_DRIVER_CYCLE";
     public static final String SEAT_PASSENGER_CYCLE = "com.ex2tools.iv.widget.SEAT_PASSENGER_CYCLE";
@@ -66,6 +67,8 @@ public final class WidgetsCommon {
     public static final String SIZE_VENT_FAN = "vent_fan";
     public static final String SIZE_RECIRC = "recirc";
     public static final String SIZE_WHEEL_HEAT = "wheel_heat";
+    public static final String SIZE_SEAT_PASSENGER = "seat_passenger_heat";
+    public static final String SIZE_PARKING_COMFORT = "parking_comfort";
     public static final String SIZE_WINDSHIELD_HEAT = "windshield_heat";
     public static final String SIZE_HEATING = "heating";
     public static final String SIZE_SPEED = "speed";
@@ -75,6 +78,9 @@ public final class WidgetsCommon {
     public static final String SIZE_VOLUME = "volume";
     public static final String SIZE_MUTE = "mute";
     public static final String SIZE_PLAYER = "player";
+    public static final String SIZE_SCENARIOS = "scenarios";
+    public static final String SIZE_PROFILES = "profiles";
+    public static final String PROFILE_APPLY_PREFIX = "com.ex2tools.iv.widget.PROFILE_APPLY:";
     static final String WIPERS_TOGGLE = "com.ex2tools.iv.widgets.WIPERS_TOGGLE";
 
     public static final String VOLUME_MINUS = "com.ex2tools.iv.widget.VOLUME_MINUS";
@@ -89,7 +95,9 @@ public final class WidgetsCommon {
 
     public static boolean isStandaloneVehicleButton(String key) {
         return SIZE_WIPERS.equals(key) || SIZE_POWER_OFF.equals(key)
-                || SIZE_WHEEL_HEAT.equals(key) || SIZE_RECIRC.equals(key);
+                || SIZE_WHEEL_HEAT.equals(key) || SIZE_SEAT_PASSENGER.equals(key)
+                || SIZE_PARKING_COMFORT.equals(key)
+                || SIZE_RECIRC.equals(key);
     }
 
     public static final String CLIMATE_TARGET_MINUS = "com.ex2tools.iv.widget.CLIMATE_TARGET_MINUS";
@@ -236,6 +244,48 @@ public final class WidgetsCommon {
         return readBoolAny(CarProps.STEERING_WHEEL_HEAT, CarProps.WHEEL_HEAT_AREAS);
     }
 
+    public static Boolean readParkingComfort() {
+        Integer value = readIntAny(CarProps.PARKING_COMFORT_SWT, new int[]{0});
+        if (value == null) {
+            int raw = VhalGateway.get().readInt(CarProps.PARKING_COMFORT_SWT, 0);
+            if (raw != Integer.MIN_VALUE) return raw != 0;
+            return null;
+        }
+        return value != 0;
+    }
+
+    public static void toggleParkingComfort(Context c) {
+        int target = Boolean.TRUE.equals(readParkingComfort()) ? 0 : 1;
+        setParkingComfort(c, target == 1 ? 60 : 0, target == 1);
+    }
+
+    /** Enable parking comfort with the given timer in minutes, or disable it. */
+    public static void setParkingComfort(Context c, int timerMinutes, boolean enable) {
+        com.ex2tools.iv.vehicle.CommandDispatcher dispatcher =
+                new com.ex2tools.iv.vehicle.CommandDispatcher(VhalGateway.get(), false);
+        com.ex2tools.iv.vehicle.CommandDispatcher.Result result;
+        if (enable) {
+            if (timerMinutes > 0) {
+                dispatcher.submit(new com.ex2tools.iv.vehicle.CommandDispatcher.Command(
+                        CarProps.POWER_KEEP_TIME_SET, 0,
+                        com.ex2tools.iv.vehicle.PropertySpec.Type.INT, timerMinutes), false);
+            }
+            result = dispatcher.submit(new com.ex2tools.iv.vehicle.CommandDispatcher.Command(
+                    CarProps.PARKING_COMFORT_SWT, 0,
+                    com.ex2tools.iv.vehicle.PropertySpec.Type.INT, 1), false);
+        } else {
+            result = dispatcher.submit(new com.ex2tools.iv.vehicle.CommandDispatcher.Command(
+                    CarProps.PARKING_COMFORT_SWT, 0,
+                    com.ex2tools.iv.vehicle.PropertySpec.Type.INT, 0), false);
+            dispatcher.submit(new com.ex2tools.iv.vehicle.CommandDispatcher.Command(
+                    CarProps.POWER_KEEP_TIME_SET, 0,
+                    com.ex2tools.iv.vehicle.PropertySpec.Type.INT, 0), false);
+        }
+        LogStore.add(c, "parking comfort enable=" + enable + " timer=" + timerMinutes
+                + " -> " + result.status);
+        VehicleState.get().requestDisplayRefresh();
+    }
+
     public static Integer readSeatHeat(int area) {
         Integer pending = area == 4 ? pendingSeatPassenger : pendingSeatDriver;
         long pendingAt = area == 4 ? pendingSeatPassengerAt : pendingSeatDriverAt;
@@ -304,7 +354,7 @@ public final class WidgetsCommon {
      */
     public static void subscribeAll(Context c) {
         VehicleState state = VehicleState.get();
-        if (!state.ensure(c)) return;
+        state.ensure(c);
         subscribe(state, CarProps.HVAC_FAN_SPEED, CarProps.FAN_AREAS);
         subscribe(state, CarProps.HVAC_FAN_DIRECTION, CarProps.FAN_DIRECTION_AREAS);
         subscribe(state, CarProps.HVAC_AC_ON, CarProps.AC_AREAS);
@@ -314,6 +364,8 @@ public final class WidgetsCommon {
         subscribe(state, CarProps.HVAC_FRONT_MAX_DEFROST_ON, new int[]{1});
         subscribe(state, CarProps.HVAC_WINDSHIELD_HEAT, new int[]{117});
         subscribe(state, CarProps.WIPER_SERVICE_POSITION, new int[]{0});
+        subscribe(state, CarProps.PARKING_COMFORT_SWT, new int[]{0});
+        subscribe(state, CarProps.POWER_KEEP_TIME_SET, new int[]{0});
         subscribe(state, CarProps.STEERING_WHEEL_HEAT, CarProps.WHEEL_HEAT_AREAS);
         subscribe(state, CarProps.SEAT_HEAT, CarProps.SEAT_AREAS);
         subscribe(state, CarProps.HVAC_TEMP_AOSP, CarProps.HVAC_AREAS);
@@ -476,18 +528,21 @@ public final class WidgetsCommon {
 
     public static void toggleVent(int direction) {
         pendingVent = null;
+        com.ex2tools.iv.climate.Thermostat.onManualOverride("vent");
         ClimateController.get().toggleVent(direction);
     }
 
     public static void setVent(int value) {
         pendingVent = value;
         pendingVentAt = android.os.SystemClock.elapsedRealtime();
+        com.ex2tools.iv.climate.Thermostat.onManualOverride("vent");
         ClimateController.get().setVent(value);
     }
 
     public static void setAc(Context c, boolean value) {
         pendingAc = value;
         pendingAcAt = android.os.SystemClock.elapsedRealtime();
+        com.ex2tools.iv.climate.Thermostat.onManualOverride(c, "ac");
         ClimateController.get().setAc(value);
     }
 
@@ -498,6 +553,7 @@ public final class WidgetsCommon {
     public static void setRecirc(Context c, boolean value) {
         pendingRecirc = value;
         pendingRecircAt = android.os.SystemClock.elapsedRealtime();
+        com.ex2tools.iv.climate.Thermostat.onManualOverride(c, "recirc");
         ClimateController.get().setRecirc(value);
     }
 

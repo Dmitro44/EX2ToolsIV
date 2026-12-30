@@ -56,7 +56,7 @@ public final class VehicleState {
 
     private final Handler main = new Handler(Looper.getMainLooper());
 
-    private CarPropertyManager cpm;
+    private volatile CarPropertyManager cpm;
     private Context appContext;
     private Thread poller;
     private volatile boolean polling;
@@ -108,6 +108,7 @@ public final class VehicleState {
         if (current == null) return false;
 
         boolean reconnected = false;
+        Set<Integer> reRegister = new HashSet<>();
         synchronized (lock) {
             appContext = context.getApplicationContext();
             if (cpm != current) {
@@ -115,12 +116,20 @@ public final class VehicleState {
                 registered.clear();
                 failed.clear();
                 reconnected = true;
+                for (long key : wanted) reRegister.add((int) (key >> 32));
             }
         }
         if (reconnected) {
             log("connected: " + (capabilities() == null ? 0 : capabilities().count())
                     + " properties");
             startPoller();
+            for (int id : reRegister) {
+                synchronized (lock) {
+                    if (registered.contains(id) || failed.contains(id)) continue;
+                    registered.add(id);
+                }
+                register(id);
+            }
         }
         return true;
     }

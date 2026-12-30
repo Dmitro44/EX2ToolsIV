@@ -1,7 +1,9 @@
 package com.ex2tools.iv.scenarios;
 
+import android.app.AlarmManager;
 import android.app.NotificationManager;
 import android.app.ActivityManager;
+import android.app.PendingIntent;
 import android.app.Service;
 import android.content.BroadcastReceiver;
 import android.content.Context;
@@ -33,7 +35,9 @@ import com.ex2tools.iv.widgets.WidgetsCommon;
 import org.json.JSONObject;
 
 import java.util.ArrayList;
+import java.util.Calendar;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
@@ -45,6 +49,8 @@ public final class ScenarioService extends Service {
     private static final String TAG = "EX2Scenarios";
     private static final String ACTION_BOOT = "com.ex2tools.iv.scenario.BOOT";
     private static final String ACTION_MANUAL = "com.ex2tools.iv.scenario.MANUAL";
+    public static final String ACTION_TIME_ALARM = "com.ex2tools.iv.scenario.TIME_ALARM";
+    private static final int REQ_TIME_ALARM = 3107;
     public static final String ACTION_VOICE_TEXT = "com.ex2tools.iv.scenario.VOICE_TEXT";
     public static final String EXTRA_VOICE_TEXT = "voice_text";
     public static final String ACTION_STEERING_KEY = "com.ex2tools.iv.scenario.STEERING_KEY";
@@ -56,14 +62,23 @@ public final class ScenarioService extends Service {
     private static final long TIME_TICK_MS = 30_000L;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
-    private final ExecutorService executor = Executors.newSingleThreadExecutor();
-    private static final Set<String> RUNNING = ConcurrentHashMap.newKeySet();
+    private final ExecutorService executor = Executors.newCachedThreadPool(r -> {
+        Thread thread = new Thread(r, "ex2-scenario");
+        thread.setDaemon(true);
+        return thread;
+    });
+    private static final java.util.concurrent.ConcurrentHashMap<String, Long> RUNNING =
+            new java.util.concurrent.ConcurrentHashMap<>();
+    private static final java.util.concurrent.atomic.AtomicLong RUN_SEQ =
+            new java.util.concurrent.atomic.AtomicLong();
+    private static final long VEHICLE_TICK_MS = 1000L;
     private static final Set<String> CANCELLED = ConcurrentHashMap.newKeySet();
     private static final java.util.Map<String, ScenarioContext> ACTIVE = new ConcurrentHashMap<>();
     private static volatile boolean SERVICE_RUNNING;
     private final java.util.Map<String, Boolean> thresholdState = new ConcurrentHashMap<>();
     private final java.util.Map<String, Boolean> doorState = new ConcurrentHashMap<>();
     private final java.util.Map<String, Boolean> appRunState = new ConcurrentHashMap<>();
+    private final Map<String, Long> timeFiredWindows = new ConcurrentHashMap<>();
     private final Object lock = new Object();
 
     private final List<Scenario> scenarios = new ArrayList<>();
@@ -83,21 +98,87 @@ public final class ScenarioService extends Service {
             long minute = System.currentTimeMillis() / 60_000L;
             if (minute != lastTimeMinute) {
                 lastTimeMinute = minute;
-                fire(ScenarioTypes.T_TIME);
+                fireTimeTriggers();
             }
-            int day = ScenarioEngine.todayCode();
-            if (lastDay > 0 && day != lastDay) {
-                lastDay = day;
-                JSONObject event = new JSONObject();
-                try {
-                    event.put("day", String.valueOf(day));
-                } catch (Throwable ignored) {
-                }
-                fire(ScenarioTypes.T_WEEKDAY, event);
-            } else if (lastDay < 0) {
-                lastDay = day;
-            }
+            checkDayChange();
             handler.postDelayed(this, TIME_TICK_MS);
+        }
+    };
+
+    private void checkDayChange() {
+        int day = ScenarioEngine.todayCode();
+        if (lastDay > 0 && day != lastDay) {
+            lastDay = day;
+            JSONObject event = new JSONObject();
+            try {
+                event.put("day", String.valueOf(day));
+            } catch (Throwable ignored) {
+            }
+            fire(ScenarioTypes.T_WEEKDAY, event);
+        } else if (lastDay < 0) {
+            lastDay = day;
+        }
+    }
+
+    /**
+     * Time triggers are edge-triggered: a scenario runs once when the current
+     * time enters its window (or when the service starts inside the window),
+     * not on every minute tick for the whole interval.
+     */
+    private void fireTimeTriggers() {
+        if (!enabled(this)) return;
+        List<Scenario> snapshot;
+        synchronized (lock) {
+            snapshot = new ArrayList<>(scenarios);
+        }
+        long now = System.currentTimeMillis();
+        JSONObject event = new JSONObject();
+        for (Scenario scenario : snapshot) {
+            if (!scenario.enabled) continue;
+            boolean entered = false;
+            for (int i = 0; i < scenario.triggers.size(); i++) {
+                ScenarioRule trigger = scenario.triggers.get(i);
+                if (trigger == null || !ScenarioTypes.T_TIME.equals(trigger.type)) continue;
+                if (!ScenarioEngine.matchesTrigger(this, trigger, ScenarioTypes.T_TIME, event)) continue;
+                int from = ScenarioEngine.parseMinutes(trigger.string("from", "00:00"), 0);
+                int to = ScenarioEngine.parseMinutes(trigger.string("to", "23:59"), 23 * 60 + 59);
+                long window = currentTimeWindowStart(from, to, now);
+                String key = scenario.id + "#time#" + i + "#" + from + "#" + to;
+                Long last = timeFiredWindows.get(key);
+                if (last == null || last.longValue() != window) {
+                    timeFiredWindows.put(key, window);
+                    entered = true;
+                }
+            }
+            if (entered) submit(scenario, ScenarioTypes.T_TIME);
+        }
+    }
+
+    private static long currentTimeWindowStart(int fromMinutes, int toMinutes, long now) {
+        Calendar calendar = Calendar.getInstance();
+        calendar.setTimeInMillis(now);
+        int nowMinutes = calendar.get(Calendar.HOUR_OF_DAY) * 60 + calendar.get(Calendar.MINUTE);
+        calendar.set(Calendar.HOUR_OF_DAY, fromMinutes / 60);
+        calendar.set(Calendar.MINUTE, fromMinutes % 60);
+        calendar.set(Calendar.SECOND, 0);
+        calendar.set(Calendar.MILLISECOND, 0);
+        if (fromMinutes > toMinutes && nowMinutes <= toMinutes) {
+            calendar.add(Calendar.DAY_OF_YEAR, -1);
+        }
+        return calendar.getTimeInMillis();
+    }
+
+    private final Runnable vehicleTick = new Runnable() {
+        @Override
+        public void run() {
+            if (!SERVICE_RUNNING) return;
+            try {
+                ensureVehicleState();
+                onVehicleStateChanged();
+            } catch (Throwable t) {
+                LogStore.add(ScenarioService.this, "scenario vehicle tick failed: " + t);
+            }
+            handler.postDelayed(this, VEHICLE_TICK_MS);
         }
     };
 
@@ -140,6 +221,14 @@ public final class ScenarioService extends Service {
                     fire(ScenarioTypes.T_SCREEN_ON);
                     fireWake();
                 }
+                case Intent.ACTION_TIME_CHANGED,
+                     Intent.ACTION_TIMEZONE_CHANGED,
+                     Intent.ACTION_DATE_CHANGED -> {
+                    lastTimeMinute = -1L;
+                    checkDayChange();
+                    fireTimeTriggers();
+                    scheduleTimeAlarm();
+                }
                 case Intent.ACTION_SCREEN_OFF -> fire(ScenarioTypes.T_SCREEN_OFF);
                 case Intent.ACTION_USER_PRESENT -> {
                     fire(ScenarioTypes.T_UNLOCK);
@@ -171,6 +260,16 @@ public final class ScenarioService extends Service {
                 case Intent.ACTION_POWER_DISCONNECTED -> fire(ScenarioTypes.T_CHARGING_OFF);
                 case UsbManager.ACTION_USB_DEVICE_ATTACHED -> fire(ScenarioTypes.T_USB_ON);
                 case UsbManager.ACTION_USB_DEVICE_DETACHED -> fire(ScenarioTypes.T_USB_OFF);
+                case android.bluetooth.BluetoothAdapter.ACTION_STATE_CHANGED -> {
+                    int btState = intent.getIntExtra(
+                            android.bluetooth.BluetoothAdapter.EXTRA_STATE,
+                            android.bluetooth.BluetoothAdapter.ERROR);
+                    if (btState == android.bluetooth.BluetoothAdapter.STATE_ON) {
+                        fire(ScenarioTypes.T_BLUETOOTH_ON);
+                    } else if (btState == android.bluetooth.BluetoothAdapter.STATE_OFF) {
+                        fire(ScenarioTypes.T_BLUETOOTH_OFF);
+                    }
+                }
                 case TelephonyManager.ACTION_PHONE_STATE_CHANGED -> {
                     String state = intent.getStringExtra(TelephonyManager.EXTRA_STATE);
                     if (TelephonyManager.EXTRA_STATE_RINGING.equals(state)) {
@@ -226,7 +325,28 @@ public final class ScenarioService extends Service {
     }
 
     public static boolean isRunning(String id) {
-        return id != null && !id.isEmpty() && RUNNING.contains(id);
+        return id != null && !id.isEmpty() && RUNNING.containsKey(id);
+    }
+
+    private static void ensureVehicleStateInternal(Context c) {
+        try {
+            VehicleState state = VehicleState.get();
+            if (!state.ensure(c)) return;
+            state.subscribe(CarProps.GEAR, new int[]{0, 1});
+            state.subscribe(CarProps.IGNITION_STATE_VENDOR, new int[]{0});
+            state.subscribe(CarProps.IGNITION_STATE, new int[]{0});
+            state.subscribe(CarProps.PERF_VEHICLE_SPEED, new int[]{0});
+            state.subscribe(CarProps.ESC_SPEED, new int[]{0});
+            state.subscribe(CarProps.SOC, state.areas(CarProps.SOC, new int[]{0}));
+            state.subscribe(CarProps.RANGE, new int[]{0});
+            state.subscribe(CarProps.DOOR_POS, new int[]{1, 4, 16, 64});
+        } catch (Throwable t) {
+            LogStore.add(c, "scenario state subscribe failed: " + t);
+        }
+    }
+
+    private void ensureVehicleState() {
+        ensureVehicleStateInternal(this);
     }
 
     public static boolean isCancelled(String id) {
@@ -239,6 +359,10 @@ public final class ScenarioService extends Service {
 
     public static void unregisterActive(String id) {
         if (id != null) ACTIVE.remove(id);
+    }
+
+    public static void unregisterActive(String id, ScenarioContext ctx) {
+        if (id != null && ctx != null) ACTIVE.remove(id, ctx);
     }
 
     public static void cancel(Context c, String id) {
@@ -334,12 +458,16 @@ public final class ScenarioService extends Service {
         filter.addAction(Intent.ACTION_SCREEN_ON);
         filter.addAction(Intent.ACTION_SCREEN_OFF);
         filter.addAction(Intent.ACTION_USER_PRESENT);
+        filter.addAction(Intent.ACTION_TIME_CHANGED);
+        filter.addAction(Intent.ACTION_TIMEZONE_CHANGED);
+        filter.addAction(Intent.ACTION_DATE_CHANGED);
         filter.addAction(ACTION_VOICE_TEXT);
         filter.addAction(ACTION_STEERING_KEY);
         filter.addAction(Intent.ACTION_POWER_CONNECTED);
         filter.addAction(Intent.ACTION_POWER_DISCONNECTED);
         filter.addAction(UsbManager.ACTION_USB_DEVICE_ATTACHED);
         filter.addAction(UsbManager.ACTION_USB_DEVICE_DETACHED);
+        filter.addAction(android.bluetooth.BluetoothAdapter.ACTION_STATE_CHANGED);
         filter.addAction(TelephonyManager.ACTION_PHONE_STATE_CHANGED);
         filter.addAction(WifiManager.NETWORK_STATE_CHANGED_ACTION);
         try {
@@ -351,12 +479,14 @@ public final class ScenarioService extends Service {
         } catch (RuntimeException e) {
             LogStore.add(this, "scenario receiver failed: " + e);
         }
+        ensureVehicleState();
         VehicleState.get().addListener(vehicleListener);
         lastIgnition = Telemetry.ignitionOn();
         lastGear = gearName(Telemetry.gear(this));
         lastForeground = ScenarioForeground.foregroundPackage(this);
         lastDay = ScenarioEngine.todayCode();
         handler.post(timeTick);
+        handler.postDelayed(vehicleTick, VEHICLE_TICK_MS);
     }
 
     @Override
@@ -372,6 +502,7 @@ public final class ScenarioService extends Service {
             return START_NOT_STICKY;
         }
         reload();
+        ensureVehicleState();
         if (!force && !hasEnabled()) {
             Log.i(TAG, "stop: no enabled scenarios");
             stopSelf();
@@ -383,6 +514,10 @@ public final class ScenarioService extends Service {
             fireWake();
         } else if (ACTION_MANUAL.equals(action) && intent != null) {
             fireManual(intent.getStringExtra(EXTRA_ID), force);
+        } else if (ACTION_TIME_ALARM.equals(action)) {
+            checkDayChange();
+            fireTimeTriggers();
+            scheduleTimeAlarm();
         }
         return START_STICKY;
     }
@@ -398,6 +533,93 @@ public final class ScenarioService extends Service {
         appRunState.clear();
         updateNotification();
         updateAppPoll();
+        scheduleTimeAlarm();
+    }
+
+    private PendingIntent timeAlarmPendingIntent() {
+        Intent intent = new Intent(this, ScenarioTimeReceiver.class)
+                .setAction(ACTION_TIME_ALARM);
+        return PendingIntent.getBroadcast(this, REQ_TIME_ALARM, intent,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+    }
+
+    private void scheduleTimeAlarm() {
+        try {
+            AlarmManager am = (AlarmManager) getSystemService(ALARM_SERVICE);
+            if (am == null) return;
+            PendingIntent pending = timeAlarmPendingIntent();
+            long triggerAt = nextTimeAlarmAt();
+            if (triggerAt <= 0L) {
+                am.cancel(pending);
+                return;
+            }
+            try {
+                am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pending);
+            } catch (Throwable exact) {
+                am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pending);
+            }
+        } catch (Throwable t) {
+            LogStore.add(this, "scenario time alarm failed: " + t);
+        }
+    }
+
+    private void cancelTimeAlarm() {
+        try {
+            AlarmManager am = (AlarmManager) getSystemService(ALARM_SERVICE);
+            if (am != null) am.cancel(timeAlarmPendingIntent());
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private long nextTimeAlarmAt() {
+        long now = System.currentTimeMillis();
+        long best = Long.MAX_VALUE;
+        boolean hasWeekday = false;
+        synchronized (lock) {
+            for (Scenario scenario : scenarios) {
+                if (!scenario.enabled) continue;
+                for (ScenarioRule trigger : scenario.triggers) {
+                    if (trigger == null) continue;
+                    if (ScenarioTypes.T_TIME.equals(trigger.type)) {
+                        int minutes = ScenarioEngine.parseMinutes(
+                                trigger.string("from", "00:00"), 0);
+                        long at = nextOccurrenceMinutes(minutes, now);
+                        if (at < best) best = at;
+                    } else if (ScenarioTypes.T_WEEKDAY.equals(trigger.type)) {
+                        hasWeekday = true;
+                    }
+                }
+            }
+        }
+        if (hasWeekday) {
+            long midnight = nextMidnight(now);
+            if (midnight < best) best = midnight;
+        }
+        return best == Long.MAX_VALUE ? -1L : best;
+    }
+
+    private static long nextOccurrenceMinutes(int minutesOfDay, long now) {
+        Calendar calendar = Calendar.getInstance();
+        calendar.setTimeInMillis(now);
+        calendar.set(Calendar.HOUR_OF_DAY, minutesOfDay / 60);
+        calendar.set(Calendar.MINUTE, minutesOfDay % 60);
+        calendar.set(Calendar.SECOND, 0);
+        calendar.set(Calendar.MILLISECOND, 0);
+        if (calendar.getTimeInMillis() <= now) {
+            calendar.add(Calendar.DAY_OF_YEAR, 1);
+        }
+        return calendar.getTimeInMillis();
+    }
+
+    private static long nextMidnight(long now) {
+        Calendar calendar = Calendar.getInstance();
+        calendar.setTimeInMillis(now);
+        calendar.add(Calendar.DAY_OF_YEAR, 1);
+        calendar.set(Calendar.HOUR_OF_DAY, 0);
+        calendar.set(Calendar.MINUTE, 0);
+        calendar.set(Calendar.SECOND, 0);
+        calendar.set(Calendar.MILLISECOND, 0);
+        return calendar.getTimeInMillis();
     }
 
     private void updateNotification() {
@@ -593,6 +815,8 @@ public final class ScenarioService extends Service {
 
     private static String gearName(int value) {
         if (value == CarProps.GEAR_PARK) return "P";
+        if (value == CarProps.GEAR_REVERSE) return "R";
+        if (value == CarProps.GEAR_NEUTRAL) return "N";
         if (value == CarProps.GEAR_DRIVE) return "D";
         return null;
     }
@@ -644,26 +868,47 @@ public final class ScenarioService extends Service {
     }
 
     private void submit(Scenario scenario, String trigger, boolean force) {
-        if (!RUNNING.add(scenario.id)) {
+        final long token = RUN_SEQ.incrementAndGet();
+        final boolean[] allowed = {false};
+        final Long[] previous = {null};
+        RUNNING.compute(scenario.id, (key, prev) -> {
+            if (prev != null && !force) return prev;
+            allowed[0] = true;
+            previous[0] = prev;
+            return token;
+        });
+        if (!allowed[0]) {
             LogStore.add(this, "scenario " + scenario.name + ": already running");
             return;
         }
+        if (previous[0] != null) {
+            ScenarioContext old = ACTIVE.get(scenario.id);
+            if (old != null) old.cancel();
+            LogStore.add(this, "scenario " + scenario.name + ": forced restart");
+        }
         CANCELLED.remove(scenario.id);
-        executor.execute(() -> {
-            try {
-                ScenarioEngine.run(this, scenario, trigger, new JSONObject(), force);
-            } catch (Throwable t) {
-                LogStore.add(this, "scenario " + scenario.name + " failed: " + t);
-            } finally {
-                RUNNING.remove(scenario.id);
-            }
-        });
+        try {
+            executor.execute(() -> {
+                try {
+                    ScenarioEngine.run(this, scenario, trigger, new JSONObject(), force);
+                } catch (Throwable t) {
+                    LogStore.add(this, "scenario " + scenario.name + " failed: " + t);
+                } finally {
+                    RUNNING.remove(scenario.id, token);
+                }
+            });
+        } catch (Throwable t) {
+            RUNNING.remove(scenario.id, token);
+            LogStore.add(this, "scenario " + scenario.name + ": submit failed: " + t);
+        }
     }
 
     @Override
     public void onDestroy() {
         Log.i(TAG, "onDestroy");
         SERVICE_RUNNING = false;
+        cancelTimeAlarm();
+        handler.removeCallbacks(vehicleTick);
         handler.removeCallbacksAndMessages(null);
         VehicleState.get().removeListener(vehicleListener);
         if (receiverRegistered) {

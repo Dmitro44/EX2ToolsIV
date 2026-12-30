@@ -97,11 +97,8 @@ public final class BodyController {
         }
 
         Boolean active = wiperServicePosition();
-        if (active == null) {
-            Log.i("BodyController", "Wiper service blocked: position unavailable");
-            return false;
-        }
-        return setWiperServicePosition(!active);
+        // Unknown/replayed state is treated as lowered so the first tap raises.
+        return setWiperServicePosition(!Boolean.TRUE.equals(active));
     }
 
     WipersOnLockResult raiseWipersOnLock(long deadlineNs) {
@@ -123,6 +120,11 @@ public final class BodyController {
     }
 
     private boolean setWiperServicePosition(boolean active) {
+        // Write the same integer position property the lock trigger uses, so the
+        // reported state (used by both the widget and wipers-on-lock) stays in sync.
+        CommandDispatcher.Result result = dispatcher.submit(new CommandDispatcher.Command(
+                CarProps.WIPER_SERVICE_POSITION, 0, PropertySpec.Type.INT, active ? 1 : 0), false);
+        if (result.ok()) return true;
         return dispatcher.submit(new CommandDispatcher.Command(
                 CarProps.WIPER_SERVICE_FUNCTION, 0, PropertySpec.Type.BOOLEAN, active), false).ok();
     }

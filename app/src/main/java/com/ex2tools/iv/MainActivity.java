@@ -4,15 +4,23 @@ import android.content.Intent;
 import android.content.res.Configuration;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
+import android.graphics.drawable.LayerDrawable;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.provider.Settings;
+import android.text.Editable;
+import android.text.TextWatcher;
 import android.view.LayoutInflater;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewParent;
 import android.view.animation.DecelerateInterpolator;
+import android.view.inputmethod.EditorInfo;
+import android.view.inputmethod.InputMethodManager;
+import android.widget.EditText;
+import android.widget.ImageButton;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -31,15 +39,18 @@ import androidx.lifecycle.Lifecycle;
 
 import com.ex2tools.iv.apps.AppsFragment;
 import com.ex2tools.iv.car.Telemetry;
+import com.ex2tools.iv.journey.JourneyFragment;
+import com.ex2tools.iv.ui.CarHubFragment;
 import com.ex2tools.iv.ui.ClimateFragment;
+import com.ex2tools.iv.ui.FlymePress;
 import com.ex2tools.iv.ui.InfoFragment;
+import com.ex2tools.iv.ui.InterfaceFragment;
 import com.ex2tools.iv.ui.OverviewFragment;
-import com.ex2tools.iv.ui.ServiceModeFragment;
-import com.ex2tools.iv.ui.SettingsFragment;
+import com.ex2tools.iv.ui.ScenariosFragment;
+import com.ex2tools.iv.ui.SearchNavigable;
+import com.ex2tools.iv.ui.SettingsSearch;
 import com.ex2tools.iv.ui.SoundsFragment;
-import com.ex2tools.iv.ui.StatusBarFragment;
-import com.ex2tools.iv.ui.VoiceFragment;
-import com.ex2tools.iv.ui.WidgetsFragment;
+import com.ex2tools.iv.ui.SystemHubFragment;
 import com.ex2tools.iv.widgets.StockLauncherCards;
 
 import java.util.ArrayList;
@@ -54,37 +65,44 @@ public final class MainActivity extends AppCompatActivity {
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
 
     private LinearLayout navContainer;
+    private View rootView;
+    private EditText navSearch;
+    private ImageButton navSearchClear;
+    private View searchResultsPanel;
+    private TextView searchResultsTitle;
+    private TextView searchResultsSubtitle;
+    private LinearLayout searchResultsList;
     private int current = -1;
     private Runnable carTick;
     private final List<View> navViews = new ArrayList<>();
     private View climateNav;
     private View scenariosNav;
 
-    private final Fragment[] fragments = new Fragment[12];
-    private final Drawable[] heroDrawables = new Drawable[12];
-    private static final String[] TAGS = {"overview", "settings", "status", "voice", "widgets",
-            "sounds", "apps", "service", "steering", "info", "climate", "scenarios"};
+    private final Fragment[] fragments = new Fragment[10];
+    private final Drawable[] heroDrawables = new Drawable[10];
+    private static final String[] TAGS = {"overview", "car", "interface", "journey",
+            "scenarios", "apps", "climate", "sounds", "system", "info"};
 
+    // Hero-фон остаётся только для «Обзора»: на рабочих экранах (статус-бар,
+    // автомобиль, звуки, поездки) плотный фон под прозрачными карточками мешал читать текст.
     private static final int[] HERO_BG = {
-            R.drawable.hero_overview, R.drawable.hero_settings, R.drawable.hero_status,
-            R.drawable.hero_voice, R.drawable.hero_status, R.drawable.hero_sounds,
-            0, 0, R.drawable.hero_steering, 0, 0, 0
+            R.drawable.hero_overview, 0, 0, 0, 0, 0, 0, 0, 0, 0
     };
 
-    private static final int[] NAV_ORDER = {0, 1, 6, 8, 4, 2, 3, 5, 7, 11, 9, 10};
+    private static final int[] NAV_ORDER = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9};
 
     private static final int[] ICONS = {
-            R.drawable.ic_dashboard, R.drawable.ic_settings, R.drawable.ic_status,
-            R.drawable.ic_voice, R.drawable.ic_widgets, R.drawable.ic_widget_volume,
-            R.drawable.ic_apps, R.drawable.ic_service, R.drawable.ic_car_steering, R.drawable.ic_info,
-            R.drawable.ic_tile_temp, R.drawable.ic_scenarios
+            R.drawable.ic_dashboard, R.drawable.ic_car, R.drawable.ic_widgets,
+            R.drawable.ic_journey, R.drawable.ic_scenarios, R.drawable.ic_apps,
+            R.drawable.ic_tile_temp, R.drawable.ic_widget_volume, R.drawable.ic_service,
+            R.drawable.ic_info
     };
 
     private static final int[] TITLES = {
-            R.string.overview_title, R.string.settings_title, R.string.status_bar_title,
-            R.string.voice_title, R.string.widgets_title, R.string.sounds_title,
-            R.string.apps_page_title, R.string.service_title, R.string.steering_title, R.string.info_title,
-            R.string.climate_title, R.string.scenarios_title
+            R.string.overview_title, R.string.car_title, R.string.interface_title,
+            R.string.journey_title, R.string.scenarios_title, R.string.apps_page_title,
+            R.string.climate_title, R.string.sounds_title, R.string.system_title,
+            R.string.info_title
     };
 
     @Override
@@ -96,6 +114,7 @@ public final class MainActivity extends AppCompatActivity {
         setContentView(R.layout.activity_main);
 
         View root = findViewById(R.id.root);
+        rootView = root;
         ViewCompat.setOnApplyWindowInsetsListener(root, (v, insets) -> {
             Insets bars = insets.getInsets(WindowInsetsCompat.Type.systemBars());
             v.setPadding(0, bars.top, 0, bars.bottom);
@@ -106,6 +125,7 @@ public final class MainActivity extends AppCompatActivity {
         navContainer = findViewById(R.id.navContainer);
 
         buildNavigation();
+        setupSearch();
 
         int restored = -1;
         if (savedInstanceState != null) {
@@ -180,7 +200,10 @@ public final class MainActivity extends AppCompatActivity {
             label.setText(TITLES[i]);
             final int index = i;
             item.setTag(index);
-            item.setOnClickListener(v -> show(index));
+            item.setOnClickListener(v -> {
+                closeSearch();
+                show(index);
+            });
             applyPressAnimation(item);
             navContainer.addView(item);
             navViews.add(item);
@@ -191,24 +214,24 @@ public final class MainActivity extends AppCompatActivity {
         refreshScenariosNav();
     }
 
-    /** Пункт «Климат-контроль» виден только при включённом режиме. */
+    /** Пункт «Климат-контроль» виден при включённом отображении вкладки (Автомобиль → Оптимизация). */
     public void refreshClimateNav() {
         if (climateNav == null) return;
-        boolean enabled = Prefs.climateEnabled(this) && Prefs.climateUiVisible(this);
+        boolean enabled = Prefs.climateUiVisible(this);
         climateNav.setVisibility(enabled ? View.VISIBLE : View.GONE);
-        if (!enabled && current == 10) show(0);
+        if (!enabled && current == 6) show(0);
     }
 
     public void refreshScenariosNav() {
         if (scenariosNav == null) return;
         boolean enabled = Prefs.scenariosVisible(this);
         scenariosNav.setVisibility(enabled ? View.VISIBLE : View.GONE);
-        if (!enabled && current == 11) show(0);
+        if (!enabled && current == 4) show(0);
     }
 
     public void openClimate() {
-        if (!Prefs.climateEnabled(this)) return;
-        show(10);
+        if (!Prefs.climateUiVisible(this)) return;
+        show(6);
     }
 
     @Override
@@ -227,43 +250,55 @@ public final class MainActivity extends AppCompatActivity {
 
     private void applyWindowBackground(int index) {
         try {
+            Drawable content = null;
             if (index >= 0 && index < heroDrawables.length && HERO_BG[index] != 0) {
-                Drawable drawable = heroDrawables[index];
-                if (drawable == null) {
-                    drawable = ContextCompat.getDrawable(this, HERO_BG[index]);
-                    heroDrawables[index] = drawable;
-                }
-                if (drawable != null) {
-                    getWindow().setBackgroundDrawable(drawable);
-                    return;
+                content = heroDrawables[index];
+                if (content == null) {
+                    content = ContextCompat.getDrawable(this, HERO_BG[index]);
+                    heroDrawables[index] = content;
                 }
             }
-            getWindow().setBackgroundDrawable(new ColorDrawable(
-                    ContextCompat.getColor(this, R.color.flyme_window_background)));
+            if (content == null) {
+                content = new ColorDrawable(ContextCompat.getColor(
+                        this, R.color.flyme_window_background));
+            }
+            getWindow().setBackgroundDrawable(withStatusBarBand(content));
         } catch (Throwable t) {
             LogStore.add(this, "window background failed: " + t);
         }
     }
 
-    private void syncServices() {
-        if (isFinishing() || isDestroyed()) return;
+    /**
+     * Системный статус-бар на ГУ прозрачный: белые часы и иконки рисуются прямо
+     * поверх фона окна. В светлой теме под ними оставляем тёмную полосу высотой
+     * со статус-бар, а сам фон экрана начинаем ниже.
+     */
+    private Drawable withStatusBarBand(Drawable content) {
+        int top;
         try {
-            com.ex2tools.iv.status.StatusIconService.sync(this);
-            if (!Prefs.statusAny(this)) {
-                com.ex2tools.iv.status.StatusIconService.cancelNotifications(this);
-            }
-            com.ex2tools.iv.screenshot.ScreenshotButtonService.sync(this);
-            com.ex2tools.iv.tasks.TaskManagerButtonService.sync(this);
-            com.ex2tools.iv.widgets.WidgetUpdateService.sync(this);
-            com.ex2tools.iv.widgets.OverlayWidgetService.sync(this);
-            com.ex2tools.iv.body.WipersOnLockService.sync(this);
-            com.ex2tools.iv.service.DriveRegenWatchService.sync(this);
-            com.ex2tools.iv.service.ComfortRestoreService.sync(this);
-            com.ex2tools.iv.lock.AutoLockService.sync(this);
-            com.ex2tools.iv.scenarios.ScenarioService.sync(this);
+            int id = getResources().getIdentifier("status_bar_height", "dimen", "android");
+            top = id > 0 ? getResources().getDimensionPixelSize(id) : 0;
         } catch (Throwable t) {
-            LogStore.add(this, "service sync failed: " + t);
+            top = 0;
         }
+        if (top <= 0) top = Math.round(72f * getResources().getDisplayMetrics().density);
+        // Тёмная тема: полоса под системным статус-баром совпадает с фоном
+        // приложения (flyme_window_background = #20272E), а не старым #14171C.
+        // Светлая тема: оставляем тёмную полосу, т.к. иконки статус-бара белые.
+        int night = getResources().getConfiguration().uiMode
+                & Configuration.UI_MODE_NIGHT_MASK;
+        int bandColor = night == Configuration.UI_MODE_NIGHT_YES
+                ? ContextCompat.getColor(this, R.color.flyme_window_background)
+                : 0xFF14171C;
+        Drawable band = new ColorDrawable(bandColor);
+        LayerDrawable layers = new LayerDrawable(new Drawable[]{band, content});
+        layers.setLayerInset(1, 0, top, 0, 0);
+        return layers;
+    }
+
+    public void syncServices() {
+        if (isFinishing() || isDestroyed()) return;
+        com.ex2tools.iv.service.AppSync.sync(this);
     }
 
     public void dropHiddenFragments() {
@@ -294,6 +329,172 @@ public final class MainActivity extends AppCompatActivity {
             }
             return false;
         });
+    }
+
+    private void setupSearch() {
+        navSearch = findViewById(R.id.navSearch);
+        navSearchClear = findViewById(R.id.navSearchClear);
+        searchResultsPanel = findViewById(R.id.searchResultsPanel);
+        searchResultsTitle = findViewById(R.id.searchResultsTitle);
+        searchResultsSubtitle = findViewById(R.id.searchResultsSubtitle);
+        searchResultsList = findViewById(R.id.searchResultsList);
+        if (navSearch == null) return;
+        navSearch.addTextChangedListener(new TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {
+            }
+
+            @Override
+            public void onTextChanged(CharSequence s, int start, int before, int count) {
+            }
+
+            @Override
+            public void afterTextChanged(Editable s) {
+                updateSearchResults(s == null ? "" : s.toString());
+            }
+        });
+        if (navSearchClear != null) {
+            navSearchClear.setOnClickListener(v -> {
+                navSearch.setText("");
+                navSearch.requestFocus();
+            });
+        }
+        navSearch.setOnEditorActionListener((v, actionId, event) -> {
+            if (actionId == EditorInfo.IME_ACTION_SEARCH || actionId == EditorInfo.IME_ACTION_DONE) {
+                hideKeyboard();
+                return true;
+            }
+            return false;
+        });
+    }
+
+    private void updateSearchResults(String query) {
+        if (navSearchClear != null) {
+            navSearchClear.setVisibility(query != null && !query.isEmpty()
+                    ? View.VISIBLE : View.GONE);
+        }
+        if (searchResultsPanel == null) return;
+        if (query == null || query.trim().isEmpty()) {
+            searchResultsPanel.setVisibility(View.GONE);
+            if (searchResultsList != null) searchResultsList.removeAllViews();
+            return;
+        }
+        List<SettingsSearch.Entry> results = SettingsSearch.search(this, query);
+        searchResultsPanel.setVisibility(View.VISIBLE);
+        if (searchResultsTitle != null) searchResultsTitle.setText(R.string.settings_search_title);
+        if (searchResultsSubtitle != null) {
+            searchResultsSubtitle.setText(getString(R.string.settings_search_count, results.size()));
+        }
+        if (searchResultsList == null) return;
+        searchResultsList.removeAllViews();
+        if (results.isEmpty()) {
+            TextView empty = new TextView(this);
+            empty.setText(R.string.settings_search_empty);
+            empty.setTextColor(ContextCompat.getColor(this, R.color.flyme_label_level1));
+            empty.setTextSize(22f);
+            empty.setPadding(0, dp(24), 0, dp(6));
+            searchResultsList.addView(empty, new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT));
+            TextView hint = new TextView(this);
+            hint.setText(R.string.settings_search_empty_hint);
+            hint.setTextColor(ContextCompat.getColor(this, R.color.flyme_label_level2));
+            hint.setTextSize(17f);
+            searchResultsList.addView(hint, new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT));
+            return;
+        }
+        LayoutInflater inflater = LayoutInflater.from(this);
+        for (SettingsSearch.Entry entry : results) {
+            View row = inflater.inflate(R.layout.item_search_result, searchResultsList, false);
+            TextView title = row.findViewById(R.id.searchResultTitle);
+            TextView path = row.findViewById(R.id.searchResultPath);
+            title.setText(entry.titleRes);
+            path.setText(SettingsSearch.path(this, entry));
+            FlymePress.bind(row);
+            row.setOnClickListener(v -> openSearchEntry(entry));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT);
+            lp.bottomMargin = dp(10);
+            searchResultsList.addView(row, lp);
+        }
+    }
+
+    private void closeSearch() {
+        if (navSearch != null) {
+            if (navSearch.getText() != null && navSearch.getText().length() > 0) {
+                navSearch.setText("");
+            }
+            navSearch.clearFocus();
+        }
+        if (searchResultsPanel != null) searchResultsPanel.setVisibility(View.GONE);
+        if (navSearchClear != null) navSearchClear.setVisibility(View.GONE);
+        hideKeyboard();
+    }
+
+    private void hideKeyboard() {
+        try {
+            InputMethodManager imm = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+            View focus = getCurrentFocus();
+            if (imm != null && focus != null) {
+                imm.hideSoftInputFromWindow(focus.getWindowToken(), 0);
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private void openSearchEntry(SettingsSearch.Entry entry) {
+        closeSearch();
+        show(entry.section);
+        Fragment fragment = fragments[entry.section];
+        if (fragment instanceof SearchNavigable && entry.target != null) {
+            ((SearchNavigable) fragment).openSearchTarget(entry.target);
+        }
+        if (entry.viewId != 0 && rootView != null) {
+            rootView.postDelayed(() -> highlightSearchTarget(fragments[entry.section],
+                    entry.viewId), 300L);
+        }
+    }
+
+    private View findSearchTarget(Fragment fragment, int viewId) {
+        if (fragment == null) return null;
+        View root = fragment.getView();
+        if (root != null) {
+            View target = root.findViewById(viewId);
+            if (target != null) return target;
+        }
+        try {
+            for (Fragment child : fragment.getChildFragmentManager().getFragments()) {
+                View target = findSearchTarget(child, viewId);
+                if (target != null) return target;
+            }
+        } catch (Throwable ignored) {
+        }
+        return null;
+    }
+
+    private void highlightSearchTarget(Fragment fragment, int viewId) {
+        View target = findSearchTarget(fragment, viewId);
+        if (target == null) return;
+        try {
+            ViewParent parent = target.getParent();
+            if (parent != null) parent.requestChildFocus(target, target);
+            target.requestFocus();
+        } catch (Throwable ignored) {
+        }
+        float original = target.getAlpha();
+        target.animate().cancel();
+        target.animate()
+                .alpha(Math.max(0.25f, original * 0.35f))
+                .setDuration(160L)
+                .withEndAction(() -> target.animate().alpha(original).setDuration(320L).start())
+                .start();
+    }
+
+    private int dp(int value) {
+        return Math.round(value * getResources().getDisplayMetrics().density);
     }
 
     private String versionName() {
@@ -348,27 +549,23 @@ public final class MainActivity extends AppCompatActivity {
     private Fragment createFragment(int index) {
         switch (index) {
             case 1:
-                return new SettingsFragment();
+                return new CarHubFragment();
             case 2:
-                return new StatusBarFragment();
+                return new InterfaceFragment();
             case 3:
-                return new VoiceFragment();
+                return new JourneyFragment();
             case 4:
-                return new WidgetsFragment();
+                return new ScenariosFragment();
             case 5:
-                return new SoundsFragment();
-            case 6:
                 return new AppsFragment();
+            case 6:
+                return new ClimateFragment();
             case 7:
-                return new ServiceModeFragment();
+                return new SoundsFragment();
             case 8:
-                return new com.ex2tools.iv.ui.SteeringFragment();
+                return new SystemHubFragment();
             case 9:
                 return new InfoFragment();
-            case 10:
-                return new ClimateFragment();
-            case 11:
-                return new com.ex2tools.iv.ui.ScenariosFragment();
             case 0:
             default:
                 return new OverviewFragment();
@@ -445,6 +642,11 @@ public final class MainActivity extends AppCompatActivity {
 
     @Override
     public void onBackPressed() {
+        if (searchResultsPanel != null
+                && searchResultsPanel.getVisibility() == View.VISIBLE) {
+            closeSearch();
+            return;
+        }
         if (current != 0) {
             show(0);
         } else {

@@ -1,16 +1,19 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent">
 
     <ScrollView
-        android:layout_width="@dimen/content_width"
+        android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:layout_gravity="start"
         android:clipToPadding="false"
         android:fillViewport="true"
-        android:padding="@dimen/screen_padding"
+        android:paddingStart="@dimen/screen_padding"
+        android:paddingTop="12dp"
+        android:paddingEnd="@dimen/screen_padding"
+        android:paddingBottom="@dimen/screen_padding"
         android:scrollbars="none">
 
         <LinearLayout
@@ -19,27 +22,210 @@
             android:orientation="vertical"
             android:paddingBottom="48dp">
 
-            <TextView
-                style="@style/Text.EX2.Title"
+            <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="@string/steering_title" />
+                android:orientation="horizontal">
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        style="@style/Text.EX2.Section"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="@string/steering_patch_title" />
+
+                    <TextView
+                        android:id="@+id/steeringPatchStatus"
+                        style="@style/Text.EX2.Caption"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:accessibilityLiveRegion="polite"
+                        android:text="@string/steering_patch_checking" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:orientation="horizontal">
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/steeringInstallPatch"
+                            style="@style/Widget.EX2.SecondaryButton"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginEnd="8dp"
+                            android:layout_weight="1"
+                            android:alpha="0.4"
+                            android:enabled="false"
+                            android:minHeight="56dp"
+                            android:text="@string/steering_patch_install" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/steeringRestoreOriginal"
+                            style="@style/Widget.EX2.SecondaryButton"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:alpha="0.4"
+                            android:enabled="false"
+                            android:minHeight="56dp"
+                            android:text="@string/steering_patch_restore" />
+                    </LinearLayout>
+
+                    <com.ex2tools.iv.ui.FlymeSwitchRow
+                        android:id="@+id/steeringClimate"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:text="@string/steering_mode"
+                        app:rowDescription="@string/steering_mode_hint" />
+
+                    <TextView
+                        style="@style/Text.EX2.Caption"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:text="@string/steering_help" />
+
+                    <TextView
+                        style="@style/Text.EX2.Section"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="24dp"
+                        android:text="@string/steering_media_section" />
+
+                    <com.ex2tools.iv.ui.FlymeSwitchRow
+                        android:id="@+id/steeringMediaBridge"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:text="@string/media_bridge_title"
+                        app:rowDescription="@string/media_bridge_note" />
+
+                    <TextView
+                        style="@style/Text.EX2.Section"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="24dp"
+                        android:text="@string/steering_notifications_section" />
+
+                    <com.ex2tools.iv.ui.FlymeSwitchRow
+                        android:id="@+id/steeringHideMicToast"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:text="@string/steering_hide_mic_toast_title"
+                        app:rowDescription="@string/steering_hide_mic_toast_note" />
+                </LinearLayout>
+
+                <Space
+                    android:layout_width="24dp"
+                    android:layout_height="match_parent" />
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        style="@style/Text.EX2.Section"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="@string/steering_assignments" />
+
+                    <LinearLayout
+                        android:id="@+id/steeringAssignments"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:orientation="vertical" />
+                </LinearLayout>
+            </LinearLayout>
 
             <TextView
                 style="@style/Text.EX2.Section"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="24dp"
-                android:text="@string/steering_patch_title" />
+                android:layout_marginTop="32dp"
+                android:text="@string/voice_title" />
 
             <TextView
-                android:id="@+id/steeringPatchStatus"
+                android:id="@+id/voiceStatus"
                 style="@style/Text.EX2.Caption"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
-                android:accessibilityLiveRegion="polite"
-                android:text="@string/steering_patch_checking" />
+                android:text="@string/voice_status_disabled" />
+
+            <TextView
+                android:id="@+id/voiceLast"
+                style="@style/Text.EX2.Caption"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:baselineAligned="false"
+                android:orientation="horizontal">
+
+                <com.ex2tools.iv.ui.FlymeSwitchRow
+                    android:id="@+id/voiceEnable"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="@string/voice_enable"
+                    app:rowDescription="@string/voice_enable_note" />
+
+                <Space
+                    android:layout_width="24dp"
+                    android:layout_height="match_parent" />
+
+                <com.ex2tools.iv.ui.FlymeSwitchRow
+                    android:id="@+id/voiceMicKey"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="@string/voice_mic_key"
+                    app:rowDescription="@string/voice_mic_key_note" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:baselineAligned="false"
+                android:orientation="horizontal">
+
+                <com.ex2tools.iv.ui.FlymeSwitchRow
+                    android:id="@+id/voiceWake"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="@string/voice_wake"
+                    app:rowDescription="@string/voice_wake_note" />
+
+                <Space
+                    android:layout_width="24dp"
+                    android:layout_height="match_parent" />
+
+                <com.ex2tools.iv.ui.FlymeSwitchRow
+                    android:id="@+id/voiceOverlay"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="@string/voice_overlay"
+                    app:rowDescription="@string/voice_overlay_note" />
+            </LinearLayout>
 
             <LinearLayout
                 android:layout_width="match_parent"
@@ -48,86 +234,44 @@
                 android:orientation="horizontal">
 
                 <com.google.android.material.button.MaterialButton
-                    android:id="@+id/steeringInstallPatch"
-                    style="@style/Widget.EX2.SecondaryButton"
+                    android:id="@+id/voiceTest"
+                    style="@style/Widget.EX2.PrimaryButton"
                     android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_marginEnd="8dp"
+                    android:layout_height="64dp"
                     android:layout_weight="1"
-                    android:alpha="0.4"
-                    android:enabled="false"
-                    android:minHeight="56dp"
-                    android:text="@string/steering_patch_install" />
+                    android:text="@string/voice_test"
+                    android:textSize="19sp" />
 
                 <com.google.android.material.button.MaterialButton
-                    android:id="@+id/steeringRestoreOriginal"
+                    android:id="@+id/voicePermissions"
                     style="@style/Widget.EX2.SecondaryButton"
                     android:layout_width="0dp"
-                    android:layout_height="wrap_content"
+                    android:layout_height="64dp"
+                    android:layout_marginStart="12dp"
                     android:layout_weight="1"
-                    android:alpha="0.4"
-                    android:enabled="false"
-                    android:minHeight="56dp"
-                    android:text="@string/steering_patch_restore" />
+                    android:text="@string/voice_permissions"
+                    android:textSize="19sp" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/voiceCommandsInfo"
+                    style="@style/Widget.EX2.SecondaryButton"
+                    android:layout_width="0dp"
+                    android:layout_height="64dp"
+                    android:layout_marginStart="12dp"
+                    android:layout_weight="1"
+                    android:text="@string/voice_available_commands"
+                    android:textSize="19sp" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/voiceCustomCommands"
+                    style="@style/Widget.EX2.SecondaryButton"
+                    android:layout_width="0dp"
+                    android:layout_height="64dp"
+                    android:layout_marginStart="12dp"
+                    android:layout_weight="1"
+                    android:text="@string/voice_custom_commands"
+                    android:textSize="19sp" />
             </LinearLayout>
-
-            <com.ex2tools.iv.ui.FlymeSwitchRow
-                android:id="@+id/steeringClimate"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
-                android:text="@string/steering_mode"
-                app:rowDescription="@string/steering_mode_hint" />
-
-            <TextView
-                style="@style/Text.EX2.Caption"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="@string/steering_help" />
-
-            <TextView
-                style="@style/Text.EX2.Section"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="24dp"
-                android:text="@string/steering_assignments" />
-
-            <LinearLayout
-                android:id="@+id/steeringAssignments"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
-                android:orientation="vertical" />
-
-            <TextView
-                style="@style/Text.EX2.Section"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="24dp"
-                android:text="@string/steering_media_section" />
-
-            <com.ex2tools.iv.ui.FlymeSwitchRow
-                android:id="@+id/steeringMediaBridge"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
-                android:text="@string/media_bridge_title"
-                app:rowDescription="@string/media_bridge_note" />
-
-            <TextView
-                style="@style/Text.EX2.Section"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="24dp"
-                android:text="@string/steering_notifications_section" />
-
-            <com.ex2tools.iv.ui.FlymeSwitchRow
-                android:id="@+id/steeringHideMicToast"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
-                android:text="@string/steering_hide_mic_toast_title"
-                app:rowDescription="@string/steering_hide_mic_toast_note" />
         </LinearLayout>
     </ScrollView>
 </FrameLayout>

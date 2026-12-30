@@ -32,5 +32,8 @@ public final class WakeReceiver extends BroadcastReceiver {
         if (!ServiceModeManager.isActive(context) && ScenarioService.hasWakeTrigger(context)) {
             ScenarioService.startWake(context);
         }
+        if (!ServiceModeManager.isActive(context)) {
+            com.ex2tools.iv.voice.VoiceService.sync(context);
+        }
     }
 }

@@ -5,6 +5,7 @@ import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothManager;
 import android.bluetooth.le.BluetoothLeScanner;
 import android.bluetooth.le.ScanCallback;
+import android.bluetooth.le.ScanFilter;
 import android.bluetooth.le.ScanResult;
 import android.bluetooth.le.ScanSettings;
 import android.content.BroadcastReceiver;
@@ -15,12 +16,13 @@ import android.content.pm.PackageManager;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.ParcelUuid;
+import android.os.PowerManager;
 
 import com.ex2tools.iv.LogStore;
 import com.ex2tools.iv.Prefs;
 
 import java.util.ArrayList;
-
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -40,6 +42,9 @@ public final class CabinSensor {
 
     public static final ParcelUuid MIBEACON =
             ParcelUuid.fromString("0000fe95-0000-1000-8000-00805f9b34fb");
+    /** BTHome v2 (pvvx firmware): реклама каждые 2.5 с, без шифрования. */
+    public static final ParcelUuid BTHOME =
+            ParcelUuid.fromString("0000fcd2-0000-1000-8000-00805f9b34fb");
 
     private static final long WATCHDOG_MS = 60_000L;
     private static final long RESTART_AFTER_MS = 5 * 60_000L;
@@ -56,6 +61,7 @@ public final class CabinSensor {
         public long at;
         public boolean decoded;
         public float tempC = Float.NaN;
+        public String format = "";
 
         Seen(String address) {
             this.address = address;
@@ -74,22 +80,53 @@ public final class CabinSensor {
     });
     private final Map<String, Seen> seen = new ConcurrentHashMap<>();
 
+    private static final long UI_SCAN_MS = 20_000L;
+
     private BluetoothLeScanner scanner;
     private volatile boolean scanning;
+    private volatile boolean wanted;
+    private volatile boolean uiScan;
     private boolean receiverRegistered;
     private volatile long lastPacketAt;
     private volatile String status = "выключен";
     private volatile MiBeacon.Reading last;
+    private final Runnable uiScanTimeout = new Runnable() {
+        @Override
+        public void run() {
+            if (!uiScan) return;
+            uiScan = false;
+            if (wanted) {
+                LogStore.add(app, "cabin sensor: ui scan timeout, back to background");
+                applyScanMode();
+            } else {
+                stopScanOnly();
+            }
+        }
+    };
 
     private final BroadcastReceiver btReceiver = new BroadcastReceiver() {
         @Override
         public void onReceive(Context context, Intent intent) {
-            if (BluetoothAdapter.ACTION_STATE_CHANGED.equals(intent.getAction())) {
+            if (intent == null || intent.getAction() == null) return;
+            String action = intent.getAction();
+            if (BluetoothAdapter.ACTION_STATE_CHANGED.equals(action)) {
                 int state = intent.getIntExtra(BluetoothAdapter.EXTRA_STATE, -1);
                 if (state == BluetoothAdapter.STATE_ON) {
-                    restart();
+                    if (wanted) applyScanMode();
                 } else if (state == BluetoothAdapter.STATE_OFF) {
+                    stopScanOnly();
                     status = "Bluetooth выключен";
+                }
+            } else if (Intent.ACTION_SCREEN_OFF.equals(action)) {
+                // В выключенном экране (машина закрыта/спит) BLE-скан не держим:
+                // постоянное сканирование держит wakelock BT-стека и мешает ГУ уснуть.
+                if (uiScan) return;
+                stopScanOnly();
+                if (wanted) status = "пауза (экран выключен)";
+                LogStore.add(app, "cabin sensor: screen off, scan paused");
+            } else if (Intent.ACTION_SCREEN_ON.equals(action)) {
+                if (wanted && !uiScan) {
+                    applyScanMode();
                 }
             }
         }
@@ -98,17 +135,27 @@ public final class CabinSensor {
     private final Runnable watchdog = new Runnable() {
         @Override
         public void run() {
-            if (!scanning) return;
+            if (!wanted) return;
             long now = System.currentTimeMillis();
             String mac = Prefs.sensorMac(app);
-            if (!mac.isEmpty() && lastPacketAt > 0 && now - lastPacketAt > RESTART_AFTER_MS) {
+            if (!uiScan && screenInteractive() && !mac.isEmpty() && lastPacketAt > 0
+                    && now - lastPacketAt > RESTART_AFTER_MS) {
                 LogStore.add(app, "cabin sensor: no packets for "
                         + ((now - lastPacketAt) / 1000) + "s, restart scan");
-                restartScanOnly();
+                restart();
             }
             handler.postDelayed(this, WATCHDOG_MS);
         }
     };
+
+    private boolean screenInteractive() {
+        try {
+            PowerManager pm = (PowerManager) app.getSystemService(Context.POWER_SERVICE);
+            return pm == null || pm.isInteractive();
+        } catch (Throwable t) {
+            return true;
+        }
+    }
 
     public static CabinSensor get(Context context) {
         CabinSensor local = instance;
@@ -137,8 +184,98 @@ public final class CabinSensor {
         }
     }
 
+    /** Фоновое сканирование: низкая частота, при выбранном датчике — фильтр по MAC. */
     public boolean start() {
-        if (scanning) return true;
+        if (wanted) return scanning;
+        wanted = true;
+        registerReceiverIfNeeded();
+        handler.removeCallbacks(watchdog);
+        handler.postDelayed(watchdog, WATCHDOG_MS);
+        LogStore.add(app, "cabin sensor: scan requested");
+        applyScanMode();
+        return scanning;
+    }
+
+    /** Короткий активный поиск датчиков для окна «Найти датчик» (LOW_LATENCY, 20 с). */
+    public void startUiScan() {
+        wanted = true;
+        uiScan = true;
+        registerReceiverIfNeeded();
+        handler.removeCallbacks(watchdog);
+        handler.postDelayed(watchdog, WATCHDOG_MS);
+        handler.removeCallbacks(uiScanTimeout);
+        handler.postDelayed(uiScanTimeout, UI_SCAN_MS);
+        applyScanMode();
+    }
+
+    /** Завершить активный поиск и вернуться к фоновому сканированию. */
+    public void stopUiScan() {
+        handler.removeCallbacks(uiScanTimeout);
+        if (!uiScan) return;
+        uiScan = false;
+        if (wanted) applyScanMode();
+        else stopScanOnly();
+    }
+
+    public void stop() {
+        wanted = false;
+        uiScan = false;
+        handler.removeCallbacks(watchdog);
+        handler.removeCallbacks(uiScanTimeout);
+        if (receiverRegistered) {
+            try {
+                app.unregisterReceiver(btReceiver);
+            } catch (Throwable ignored) {
+            }
+            receiverRegistered = false;
+        }
+        stopScanOnly();
+        status = "выключен";
+        LogStore.add(app, "cabin sensor: scan stopped");
+    }
+
+    public void restart() {
+        if (!wanted) return;
+        stopScanOnly();
+        applyScanMode();
+        handler.removeCallbacks(watchdog);
+        handler.postDelayed(watchdog, WATCHDOG_MS);
+    }
+
+    private void registerReceiverIfNeeded() {
+        if (receiverRegistered) return;
+        try {
+            IntentFilter filter = new IntentFilter();
+            filter.addAction(BluetoothAdapter.ACTION_STATE_CHANGED);
+            filter.addAction(Intent.ACTION_SCREEN_OFF);
+            filter.addAction(Intent.ACTION_SCREEN_ON);
+            app.registerReceiver(btReceiver, filter);
+            receiverRegistered = true;
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private boolean applyScanMode() {
+        if (!wanted) {
+            stopScanOnly();
+            return false;
+        }
+        if (uiScan) {
+            stopScanOnly();
+            return startScan(true);
+        }
+        if (!screenInteractive()) {
+            // Экран выключен (машина закрыта): не сканируем, чтобы не держать
+            // wakelock Bluetooth-стека и дать ГУ уйти в сон.
+            stopScanOnly();
+            status = "пауза (экран выключен)";
+            return false;
+        }
+        stopScanOnly();
+        return startScan(false);
+    }
+
+    private boolean startScan(boolean ui) {
         BluetoothManager manager =
                 (BluetoothManager) app.getSystemService(Context.BLUETOOTH_SERVICE);
         BluetoothAdapter adapter = manager == null ? null : manager.getAdapter();
@@ -154,55 +291,38 @@ public final class CabinSensor {
             status = "нет разрешения на геолокацию";
             return false;
         }
+        if (scanning) return true;
         scanner = adapter.getBluetoothLeScanner();
         if (scanner == null) {
             status = "BLE-сканер недоступен";
             return false;
         }
         ScanSettings settings = new ScanSettings.Builder()
-                .setScanMode(ScanSettings.SCAN_MODE_LOW_POWER)
+                .setScanMode(ui ? ScanSettings.SCAN_MODE_LOW_LATENCY
+                        : ScanSettings.SCAN_MODE_LOW_POWER)
                 .build();
+        List<ScanFilter> filters = null;
+        String mac = Prefs.sensorMac(app);
+        if (!ui && !mac.isEmpty()) {
+            try {
+                filters = Collections.singletonList(
+                        new ScanFilter.Builder().setDeviceAddress(mac).build());
+            } catch (Throwable t) {
+                filters = null;
+            }
+        }
         try {
-            scanner.startScan(null, settings, callback);
+            scanner.startScan(filters, settings, callback);
         } catch (Throwable t) {
             status = "не удалось запустить скан";
             LogStore.add(app, "cabin sensor start failed: " + t);
             return false;
         }
         scanning = true;
-        status = "сканирование";
-        if (!receiverRegistered) {
-            try {
-                app.registerReceiver(btReceiver,
-                        new IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED));
-                receiverRegistered = true;
-            } catch (Throwable ignored) {
-            }
-        }
-        handler.removeCallbacks(watchdog);
-        handler.postDelayed(watchdog, WATCHDOG_MS);
-        LogStore.add(app, "cabin sensor: scan started");
+        status = ui ? "поиск датчика" : "сканирование";
+        LogStore.add(app, "cabin sensor: " + (ui ? "ui scan (low latency)"
+                : "background scan (low power" + (filters != null ? ", filter " + mac : "") + ")"));
         return true;
-    }
-
-    public void stop() {
-        handler.removeCallbacks(watchdog);
-        if (receiverRegistered) {
-            try {
-                app.unregisterReceiver(btReceiver);
-            } catch (Throwable ignored) {
-            }
-            receiverRegistered = false;
-        }
-        stopScanOnly();
-        status = "выключен";
-        LogStore.add(app, "cabin sensor: scan stopped");
-    }
-
-    public void restart() {
-        restartScanOnly();
-        handler.removeCallbacks(watchdog);
-        handler.postDelayed(watchdog, WATCHDOG_MS);
     }
 
     private void stopScanOnly() {
@@ -213,11 +333,6 @@ public final class CabinSensor {
             }
         }
         scanning = false;
-    }
-
-    private void restartScanOnly() {
-        stopScanOnly();
-        start();
     }
 
     public boolean isScanning() {
@@ -289,8 +404,9 @@ public final class CabinSensor {
         if (result == null || result.getScanRecord() == null) return;
         Map<ParcelUuid, byte[]> serviceData = result.getScanRecord().getServiceData();
         if (serviceData == null) return;
-        byte[] payload = serviceData.get(MIBEACON);
-        if (payload == null) return;
+        byte[] bthome = serviceData.get(BTHOME);
+        byte[] mibeacon = serviceData.get(MIBEACON);
+        if (bthome == null && mibeacon == null) return;
 
         String address = result.getDevice() == null ? "" : result.getDevice().getAddress();
         if (address == null) address = "";
@@ -304,28 +420,43 @@ public final class CabinSensor {
         entry.name = name;
         entry.rssi = result.getRssi();
         entry.at = System.currentTimeMillis();
+        entry.format = bthome != null ? "BTHome v2" : "MiBeacon";
 
         String mac = Prefs.sensorMac(app);
-        if (mac.isEmpty() || !mac.equalsIgnoreCase(address)) {
-            return;
-        }
-        String keyHex = Prefs.sensorKey(app);
-        if (keyHex.replaceAll("[^0-9A-Fa-f]", "").length() != 32) {
-            status = "нужен ключ датчика";
-            return;
-        }
-        byte[] key = MiBeacon.hex(keyHex);
-        MiBeacon.Reading reading = MiBeacon.parse(
-                payload, MiBeacon.hex(mac.replace(":", "")), key);
-
-        entry.decoded = reading != null && reading.hasData();
-        if (entry.decoded) entry.tempC = reading.tempC;
-        if (reading == null || !reading.hasData()) {
-            if (reading != null && reading.error != null) {
-                LogStore.add(app, "cabin sensor: frame error " + reading.error);
+        boolean selected = !mac.isEmpty() && mac.equalsIgnoreCase(address);
+        MiBeacon.Reading reading;
+        if (bthome != null) {
+            reading = BTHome.parse(bthome);
+            if (reading != null && reading.hasData()) {
+                entry.decoded = true;
+                entry.tempC = reading.tempC;
             }
-            return;
+            if (reading == null || !reading.hasData()) {
+                if (selected && reading != null && reading.error != null) {
+                    LogStore.add(app, "cabin sensor: BTHome frame error " + reading.error);
+                }
+                return;
+            }
+        } else {
+            if (!selected) return;
+            String keyHex = Prefs.sensorKey(app);
+            if (keyHex.replaceAll("[^0-9A-Fa-f]", "").length() != 32) {
+                status = "нужен ключ датчика";
+                return;
+            }
+            byte[] key = MiBeacon.hex(keyHex);
+            reading = MiBeacon.parse(mibeacon, MiBeacon.hex(mac.replace(":", "")), key);
+            entry.decoded = reading != null && reading.hasData();
+            if (entry.decoded) entry.tempC = reading.tempC;
+            if (reading == null || !reading.hasData()) {
+                if (reading != null && reading.error != null) {
+                    LogStore.add(app, "cabin sensor: frame error " + reading.error);
+                }
+                return;
+            }
         }
+        if (!selected) return;
+        reading.at = System.currentTimeMillis();
         reading.address = address;
         reading.rssi = result.getRssi();
         last = reading;

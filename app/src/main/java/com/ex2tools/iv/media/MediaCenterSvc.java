@@ -67,7 +67,29 @@ final class MediaCenterSvc {
             binder = null;
             token = null;
             bound = false;
+            connecting = false;
             LogStore.add(app, "media bridge: MediaCenter disconnected");
+            notifyReady(false, "disconnected");
+        }
+
+        @Override
+        public void onBindingDied(ComponentName name) {
+            binder = null;
+            token = null;
+            bound = false;
+            connecting = false;
+            LogStore.add(app, "media bridge: MediaCenter binding died");
+            notifyReady(false, "binding died");
+        }
+
+        @Override
+        public void onNullBinding(ComponentName name) {
+            binder = null;
+            token = null;
+            bound = false;
+            connecting = false;
+            LogStore.add(app, "media bridge: MediaCenter null binding");
+            notifyReady(false, "null binding");
         }
     };
 

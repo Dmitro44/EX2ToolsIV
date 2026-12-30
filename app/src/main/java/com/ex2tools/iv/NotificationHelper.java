@@ -34,6 +34,11 @@ public final class NotificationHelper {
     public static final int ID_NAVFIX = 2119;
     public static final int ID_SCENARIOS = 2120;
     public static final int ID_SCENARIO_NOTICE = 2121;
+    public static final int ID_PARKING_COMFORT = 2122;
+    public static final int ID_JOURNEY = 2123;
+    public static final int ID_ENGINE = 2124;
+    public static final int ID_SPLIT = 2125;
+    public static final int ID_WEBUI = 2126;
 
     private NotificationHelper() {
     }
@@ -130,10 +135,27 @@ public final class NotificationHelper {
                 .build();
     }
 
+    public static Notification splitScreen(Context c) {
+        return base(c, App.CH_SPLIT, R.drawable.ic_split,
+                c.getString(R.string.split_service_title),
+                c.getString(R.string.split_service_text))
+                .setOngoing(true)
+                .setContentIntent(openApp(c))
+                .build();
+    }
+
     public static Notification tripReset(Context c) {
         return base(c, App.CH_TRIGGER, R.drawable.ic_road,
                 c.getString(R.string.trip_reset_notification_title),
                 c.getString(R.string.trip_reset_notification_text))
+                .setOngoing(true)
+                .build();
+    }
+
+    public static Notification parkingComfort(Context c) {
+        return base(c, App.CH_TRIGGER, R.drawable.ic_widgets,
+                c.getString(R.string.parking_comfort_title),
+                c.getString(R.string.parking_comfort_subtitle))
                 .setOngoing(true)
                 .build();
     }
@@ -208,6 +230,22 @@ public final class NotificationHelper {
                 .build();
     }
 
+    public static Notification engineSound(Context c, String text) {
+        return base(c, App.CH_SERVICE, R.drawable.ic_widget_volume,
+                c.getString(R.string.engine_sound_notification_title), text)
+                .setOngoing(true)
+                .setContentIntent(openApp(c))
+                .build();
+    }
+
+    public static Notification journey(Context c, String text) {
+        return base(c, App.CH_SERVICE, R.drawable.ic_journey,
+                c.getString(R.string.journey_title), text)
+                .setOngoing(true)
+                .setContentIntent(openApp(c))
+                .build();
+    }
+
     public static Notification bottom(Context c) {
         return base(c, App.CH_BOTTOM, R.drawable.ic_battery,
                 c.getString(R.string.bottom_notification_title),
@@ -250,6 +288,25 @@ public final class NotificationHelper {
             nm.notify(ID_SCENARIO_NOTICE, notification);
         } catch (Throwable ignored) {
         }
+    }
+
+    public static PendingIntent webUiStop(Context c) {
+        Intent i = new Intent(c, com.ex2tools.iv.webui.WebUiService.class);
+        i.setAction(com.ex2tools.iv.webui.WebUiService.ACTION_STOP);
+        return PendingIntent.getService(c, 2002, i,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+    }
+
+    public static Notification webUi(Context c, String text) {
+        return base(c, App.CH_WEBUI, R.drawable.ic_info,
+                c.getString(R.string.web_ui_notification_title), text)
+                .setOngoing(true)
+                .setContentIntent(openApp(c))
+                .addAction(new NotificationCompat.Action.Builder(
+                        R.drawable.ic_restore,
+                        c.getString(R.string.web_ui_stop),
+                        webUiStop(c)).build())
+                .build();
     }
 
     private static NotificationCompat.Builder base(Context c, String channel,
