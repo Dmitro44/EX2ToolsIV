@@ -118,8 +118,6 @@
 
                 <TextView
                     android:id="@+id/applyResult"
-                    android:lineHeight="32sp"
-                    app:lineHeight="32sp"
                     style="@style/Text.EX2.Caption"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
