@@ -1,10 +1,17 @@
 package com.ex2tools.iv.ui;
 
 import android.content.Context;
+import android.content.res.TypedArray;
+import android.graphics.Canvas;
+import android.graphics.Paint;
 import android.util.AttributeSet;
 import android.view.Gravity;
 import android.view.View;
+import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
+
+import com.ex2tools.iv.R;
+
 
 import com.google.android.material.button.MaterialButton;
 
@@ -15,6 +22,7 @@ public final class FlymeSegmentedGroup extends LinearLayout {
     }
 
     private OnButtonCheckedListener listener;
+    private final Paint indicator;
     private int checkedId = View.NO_ID;
 
     public FlymeSegmentedGroup(Context context) {
@@ -23,6 +31,18 @@ public final class FlymeSegmentedGroup extends LinearLayout {
 
     public FlymeSegmentedGroup(Context context, AttributeSet attrs) {
         super(context, attrs);
+        TypedArray a = context.obtainStyledAttributes(attrs, R.styleable.FlymeSegmentedGroup);
+        boolean tabs = a.getBoolean(R.styleable.FlymeSegmentedGroup_navigationTabs, false);
+        a.recycle();
+        if (tabs) {
+            indicator = new Paint(Paint.ANTI_ALIAS_FLAG);
+            indicator.setColor(context.getColor(R.color.settings_accent));
+        } else {
+            indicator = null;
+            setBackgroundResource(R.drawable.settings_panel);
+            int inset = dp(4);
+            setPadding(inset, inset, inset, inset);
+        }
         setOrientation(HORIZONTAL);
         setGravity(Gravity.CENTER_VERTICAL);
     }
@@ -30,7 +50,7 @@ public final class FlymeSegmentedGroup extends LinearLayout {
     @Override
     protected void onFinishInflate() {
         super.onFinishInflate();
-        int gap = dp(8);
+        int gap = dp(indicator != null ? 50 : 4);
         for (int i = 0; i < getChildCount(); i++) {
             View child = getChildAt(i);
             LayoutParams lp = (LayoutParams) child.getLayoutParams();
@@ -39,7 +59,15 @@ public final class FlymeSegmentedGroup extends LinearLayout {
             if (child instanceof MaterialButton) {
                 MaterialButton button = (MaterialButton) child;
                 button.setCheckable(true);
-                button.setCornerRadius(dp(6));
+                button.setCornerRadius(dp(4));
+                if (indicator != null) {
+                    button.setPadding(0, 0, 0, 0);
+                } else {
+                    button.setBackgroundTintList(getContext().getColorStateList(R.color.segment_fill));
+                    button.setMaxLines(2);
+                    button.setAutoSizeTextTypeUniformWithConfiguration(16,
+                            getChildCount() >= 4 ? 22 : 26, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
+                }
                 button.setInsetTop(0);
                 button.setInsetBottom(0);
                 button.setMinWidth(0);
@@ -55,6 +83,7 @@ public final class FlymeSegmentedGroup extends LinearLayout {
         }
         int previous = checkedId;
         checkedId = id;
+        invalidate();
         updateChecks();
         if (listener != null) {
             if (previous != View.NO_ID) listener.onButtonChecked(this, previous, false);
@@ -74,9 +103,32 @@ public final class FlymeSegmentedGroup extends LinearLayout {
         for (int i = 0; i < getChildCount(); i++) {
             View child = getChildAt(i);
             if (child instanceof MaterialButton) {
-                ((MaterialButton) child).setChecked(child.getId() == checkedId);
+                boolean selected = child.getId() == checkedId;
+                MaterialButton button = (MaterialButton) child;
+                button.setChecked(selected);
+                if (indicator != null) {
+                    button.setTypeface(android.graphics.Typeface.create(
+                            selected ? "sans-serif-medium" : "sans-serif", 0));
+                    if (selected && getParent() instanceof HorizontalScrollView) {
+                        child.post(() -> {
+                            if (button.isChecked()) button.requestRectangleOnScreen(
+                                    new android.graphics.Rect(0, 0, child.getWidth(), child.getHeight()), true);
+                        });
+                    }
+                }
             }
         }
+    }
+
+    @Override
+    protected void dispatchDraw(Canvas canvas) {
+        super.dispatchDraw(canvas);
+        if (indicator == null || checkedId == View.NO_ID) return;
+        View selected = findViewById(checkedId);
+        if (selected == null || selected.getVisibility() != VISIBLE) return;
+        float center = (selected.getLeft() + selected.getRight()) / 2f;
+        canvas.drawRoundRect(center - dp(32), getHeight() - dp(5), center + dp(32),
+                getHeight(), dp(2), dp(2), indicator);
     }
 
     private int dp(int value) {

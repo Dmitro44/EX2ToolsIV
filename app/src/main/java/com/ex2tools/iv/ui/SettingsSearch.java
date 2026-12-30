@@ -278,30 +278,30 @@ public final class SettingsSearch {
                 "установить приложения qr"));
 
         // 6. Климат
-        l.add(e(6, R.string.climate_title, 0, null, 0,
+        l.add(e(6, R.string.climate_title, 0, "temperature", 0,
                 "климат кондиционер печка отопление"));
-        l.add(e(6, R.string.climate_on, 0, null, R.id.climateEnabled,
+        l.add(e(6, R.string.climate_on, 0, "temperature", R.id.climateEnabled,
                 "климат-контроль включить"));
-        l.add(e(6, R.string.climate_target_title, 0, null, R.id.climateTargetValue,
+        l.add(e(6, R.string.climate_target_title, 0, "temperature", R.id.climateTargetValue,
                 "температура салона климат"));
 
-        l.add(e(6, R.string.climate_thermostat_title, 0, null, R.id.climateModeGroup,
+        l.add(e(6, R.string.climate_thermostat_title, 0, "temperature", R.id.climateModeGroup,
                 "термостат авто гибкий"));
-        l.add(e(6, R.string.climate_sensor_title, 0, null, R.id.climateSensorStatus,
+        l.add(e(6, R.string.climate_sensor_title, 0, "sensor", R.id.climateSensorStatus,
                 "датчик температуры салона ble"));
-        l.add(e(6, R.string.climate_find_sensor, 0, null, R.id.climateFindSensor,
+        l.add(e(6, R.string.climate_find_sensor, 0, "sensor", R.id.climateFindSensor,
                 "найти датчик климат"));
-        l.add(e(6, R.string.climate_log_title, 0, null, R.id.climateLogExport,
+        l.add(e(6, R.string.climate_log_title, 0, "sensor", R.id.climateLogExport,
                 "журнал климат"));
-        l.add(e(6, R.string.climate_widget_title, 0, null, R.id.climateOverlay,
+        l.add(e(6, R.string.climate_widget_title, 0, "sensor", R.id.climateOverlay,
                 "виджет климат оверлей"));
-        l.add(e(6, R.string.climate_settings_vent_boost, 0, null, 0,
+        l.add(e(6, R.string.climate_settings_vent_boost, 0, "flex", 0,
                 "обдув направление быстрый нагрев гибкий режим"));
-        l.add(e(6, R.string.climate_settings_vent_hold, 0, null, 0,
+        l.add(e(6, R.string.climate_settings_vent_hold, 0, "flex", 0,
                 "обдув направление поддержание гибкий режим"));
-        l.add(e(6, R.string.climate_settings_no_cooling, 0, null, 0,
+        l.add(e(6, R.string.climate_settings_no_cooling, 0, "flex", 0,
                 "охлаждение ac зимний режим перегрев запрет"));
-        l.add(e(6, R.string.climate_settings_recirc, 0, null, 0,
+        l.add(e(6, R.string.climate_settings_recirc, 0, "flex", 0,
                 "рециркуляция выключить полностью"));
 
         // 7. Звуки

@@ -12,6 +12,7 @@ import androidx.fragment.app.FragmentManager;
 import androidx.fragment.app.FragmentTransaction;
 import androidx.lifecycle.Lifecycle;
 
+import com.ex2tools.iv.MainActivity;
 import com.ex2tools.iv.R;
 
 /** Раздел «Интерфейс»: Виджеты · Статус-бар и док · Оформление и меню · Профили. */
@@ -109,6 +110,9 @@ public final class InterfaceFragment extends Fragment implements SearchNavigable
     }
 
     private void showTab(int tab) {
+        if (getActivity() instanceof MainActivity activity) {
+            activity.onSettingsTabChanged(this, tab);
+        }
         FragmentManager fm = getChildFragmentManager();
         String tag = TAGS[tab];
         Fragment target = fm.findFragmentByTag(tag);

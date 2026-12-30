@@ -74,7 +74,6 @@
                 android:layout_marginTop="24dp"
                 android:text="@string/hide_self"
                 android:textColor="@color/flyme_label_level1"
-                android:textSize="22sp"
                 app:rowDescription="@string/hide_self_note" />
 
             <View
@@ -97,7 +96,6 @@
                 android:layout_marginTop="24dp"
                 android:text="@string/trigger_left_short"
                 android:textColor="@color/flyme_label_level1"
-                android:textSize="22sp"
                 app:rowDescription="@string/trigger_hint" />
 
             <com.ex2tools.iv.ui.FlymeSwitchRow
@@ -107,7 +105,6 @@
                 android:layout_marginTop="24dp"
                 android:text="@string/trigger_right_short"
                 android:textColor="@color/flyme_label_level1"
-                android:textSize="22sp"
                 app:rowDescription="@string/trigger_hint" />
 
             <com.google.android.material.button.MaterialButton

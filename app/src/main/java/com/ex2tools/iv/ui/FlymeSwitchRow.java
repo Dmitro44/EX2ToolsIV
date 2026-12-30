@@ -37,7 +37,7 @@ public final class FlymeSwitchRow extends LinearLayout {
         CharSequence text = null;
         CharSequence descText = null;
         int textColor = ContextCompat.getColor(context, R.color.flyme_label_level1);
-        float textSize = 22f * getResources().getDisplayMetrics().scaledDensity;
+        float textSize = getResources().getDimension(R.dimen.body_size);
         if (attrs != null) {
             TypedArray ta = context.obtainStyledAttributes(attrs,
                     new int[]{android.R.attr.text, android.R.attr.textColor, android.R.attr.textSize});
@@ -56,8 +56,7 @@ public final class FlymeSwitchRow extends LinearLayout {
         toggle.setFocusable(false);
         LayoutParams toggleParams = new LayoutParams(LayoutParams.WRAP_CONTENT,
                 LayoutParams.WRAP_CONTENT);
-        toggleParams.setMarginEnd(dp(20));
-        addView(toggle, toggleParams);
+        toggleParams.setMarginStart(dp(20));
 
         LinearLayout box = new LinearLayout(context);
         box.setOrientation(VERTICAL);
@@ -69,17 +68,17 @@ public final class FlymeSwitchRow extends LinearLayout {
         title.setTextSize(TypedValue.COMPLEX_UNIT_PX, textSize);
         title.setTypeface(android.graphics.Typeface.create("sans-serif-medium",
                 android.graphics.Typeface.NORMAL));
-        title.setMaxLines(2);
+        title.setLineHeight(Math.round(getResources().getDisplayMetrics().scaledDensity * 36));
         if (text == null || text.length() == 0) title.setVisibility(GONE);
         box.addView(title, new LayoutParams(LayoutParams.MATCH_PARENT,
                 LayoutParams.WRAP_CONTENT));
 
         description = new TextView(context);
         description.setText(descText);
-        description.setTextColor(ContextCompat.getColor(context, R.color.flyme_label_level2));
+        description.setTextColor(ContextCompat.getColor(context, R.color.flyme_label_level3));
         description.setTextSize(TypedValue.COMPLEX_UNIT_PX,
-                19f * getResources().getDisplayMetrics().scaledDensity);
-        description.setMaxLines(3);
+                getResources().getDimension(R.dimen.caption_size));
+        description.setLineHeight(Math.round(getResources().getDisplayMetrics().scaledDensity * 30));
         if (descText == null || descText.length() == 0) description.setVisibility(GONE);
         LayoutParams descParams = new LayoutParams(LayoutParams.MATCH_PARENT,
                 LayoutParams.WRAP_CONTENT);
@@ -87,6 +86,7 @@ public final class FlymeSwitchRow extends LinearLayout {
         box.addView(description, descParams);
 
         addView(box, new LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f));
+        addView(toggle, toggleParams);
 
         setClickable(true);
         setFocusable(true);

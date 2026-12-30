@@ -11,7 +11,7 @@
 
     <View
         android:id="@+id/navIndicator"
-        android:layout_width="6dp"
+        android:layout_width="8dp"
         android:layout_height="match_parent"
         android:background="@android:color/transparent" />
 
@@ -19,7 +19,7 @@
         android:id="@+id/navIcon"
         android:layout_width="@dimen/nav_icon"
         android:layout_height="@dimen/nav_icon"
-        android:layout_marginStart="32dp"
+        android:layout_marginStart="50dp"
         android:contentDescription="@string/app_name"
         android:importantForAccessibility="no" />
 
@@ -30,8 +30,8 @@
         android:layout_marginStart="24dp"
         android:layout_weight="1"
         android:ellipsize="end"
-        android:fontFamily="sans-serif"
+        android:fontFamily="sans-serif-medium"
         android:maxLines="1"
         android:textColor="@color/flyme_label_level1"
-        android:textSize="26sp" />
+        android:textSize="@dimen/body_size" />
 </LinearLayout>

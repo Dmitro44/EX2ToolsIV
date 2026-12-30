@@ -12,6 +12,7 @@ import android.graphics.Shader;
 import android.util.AttributeSet;
 import android.view.View;
 import android.view.animation.DecelerateInterpolator;
+import android.view.animation.LinearInterpolator;
 
 import androidx.annotation.Nullable;
 import androidx.core.content.ContextCompat;
@@ -37,6 +38,8 @@ public final class BatteryLevelView extends View {
     private final Path fillPath = new Path();
     private final Path boltPath = new Path();
 
+    private final RectF highlight = new RectF();
+    private float gradientLevel = -1;
     private float shownLevel;
     private float targetLevel;
     private float wavePhase;
@@ -72,6 +75,12 @@ public final class BatteryLevelView extends View {
         if (next == (int) targetLevel) return;
         targetLevel = next;
         if (levelAnimator != null) levelAnimator.cancel();
+        if (!canAnimate()) {
+            shownLevel = targetLevel;
+            invalidate();
+            return;
+        }
+        updateMotion();
         levelAnimator = ValueAnimator.ofFloat(shownLevel, targetLevel);
         levelAnimator.setDuration(600L);
         levelAnimator.setInterpolator(new DecelerateInterpolator());
@@ -85,12 +94,7 @@ public final class BatteryLevelView extends View {
     public void setCharging(boolean value) {
         if (charging == value) return;
         charging = value;
-        if (charging) {
-            if (isShown()) startAnimators();
-        } else {
-            stopAnimators();
-            wavePhase = 0f;
-        }
+        updateMotion();
         invalidate();
     }
 
@@ -106,14 +110,15 @@ public final class BatteryLevelView extends View {
     @Override
     protected void onSizeChanged(int w, int h, int oldw, int oldh) {
         super.onSizeChanged(w, h, oldw, oldh);
-        float pad = dp(8f);
+        gradientLevel = -1;
+        float pad = dp(5f);
         float terminalHeight = dp(9f);
         float terminalWidth = Math.max(dp(24f), w * 0.32f);
         float top = pad + terminalHeight + dp(5f);
 
         body.set(pad, top, w - pad, h - pad);
         bodyPath.reset();
-        bodyPath.addRoundRect(body, dp(18f), dp(18f), Path.Direction.CW);
+        bodyPath.addRoundRect(body, dp(10f), dp(10f), Path.Direction.CW);
 
         float cx = body.centerX();
         terminal.set(cx - terminalWidth / 2f, pad, cx + terminalWidth / 2f,
@@ -127,7 +132,7 @@ public final class BatteryLevelView extends View {
 
         int stroke = ContextCompat.getColor(getContext(), R.color.flyme_label_level4);
         strokePaint.setColor(stroke);
-        strokePaint.setAlpha(220);
+        strokePaint.setAlpha(108);
 
         // Terminal
         glassPaint.setColor(0x33FFFFFF);
@@ -136,7 +141,7 @@ public final class BatteryLevelView extends View {
 
         // Glass body
         glassPaint.setColor(0x2EFFFFFF);
-        canvas.drawRoundRect(body, dp(18f), dp(18f), glassPaint);
+        canvas.drawRoundRect(body, dp(10f), dp(10f), glassPaint);
 
         // Liquid
         float levelHeight = body.height() * (shownLevel / 100f);
@@ -145,7 +150,8 @@ public final class BatteryLevelView extends View {
             fillPath.reset();
             fillPath.moveTo(body.left, top);
             int steps = 24;
-            float amp = Math.min(dp(2.5f), levelHeight * 0.08f);
+            float amp = Math.min(dp(charging ? 3f : 1.8f),
+                    Math.min(levelHeight, body.height() - levelHeight) * 0.35f);
             for (int i = 0; i <= steps; i++) {
                 float x = body.left + body.width() * i / steps;
                 float y = top + (float) Math.sin(wavePhase + i * 0.55f) * amp;
@@ -155,24 +161,29 @@ public final class BatteryLevelView extends View {
             fillPath.lineTo(body.left, body.bottom);
             fillPath.close();
 
-            int[] colors = fillColors();
-            fillPaint.setShader(new LinearGradient(body.left, top, body.right, body.bottom,
-                    colors[0], colors[1], Shader.TileMode.CLAMP));
+            // The liquid surface moves every frame. The gradient changes only with SOC.
+            if (gradientLevel != shownLevel) {
+                int[] colors = fillColors();
+                fillPaint.setShader(new LinearGradient(body.left, top, body.right, body.bottom,
+                        colors[0], colors[1], Shader.TileMode.CLAMP));
+                gradientLevel = shownLevel;
+            }
 
             canvas.save();
             canvas.clipPath(bodyPath);
             canvas.drawPath(fillPath, fillPaint);
 
             highlightPaint.setColor(0x33FFFFFF);
-            RectF highlight = new RectF(
+            highlight.set(
                     body.left + body.width() * 0.12f, top,
                     body.left + body.width() * 0.30f, body.bottom);
+            canvas.clipPath(fillPath);
             canvas.drawRoundRect(highlight, dp(8f), dp(8f), highlightPaint);
             canvas.restore();
         }
 
         // Body outline on top of the liquid
-        canvas.drawRoundRect(body, dp(18f), dp(18f), strokePaint);
+        canvas.drawRoundRect(body, dp(10f), dp(10f), strokePaint);
 
         if (charging) drawBolt(canvas);
     }
@@ -240,7 +251,8 @@ public final class BatteryLevelView extends View {
     private void startWave() {
         if (waveAnimator != null && waveAnimator.isRunning()) return;
         waveAnimator = ValueAnimator.ofFloat(0f, (float) (Math.PI * 2));
-        waveAnimator.setDuration(2800L);
+        waveAnimator.setDuration(4200L);
+        waveAnimator.setInterpolator(new LinearInterpolator());
         waveAnimator.setRepeatCount(ValueAnimator.INFINITE);
         waveAnimator.addUpdateListener(a -> {
             wavePhase = (float) a.getAnimatedValue();
@@ -256,51 +268,54 @@ public final class BatteryLevelView extends View {
         }
     }
 
-    private void startAnimators() {
-        if (!isAttachedToWindow() || !isShown()) return;
-        if (charging) {
-            startWave();
-            startPulse();
-        } else {
-            stopWave();
-            wavePhase = 0f;
-            invalidate();
+    private boolean canAnimate() {
+        return isAttachedToWindow() && isShown() && getWindowVisibility() == VISIBLE
+                && ValueAnimator.areAnimatorsEnabled();
+    }
+
+    private void updateMotion() {
+        if (!canAnimate()) {
+            stopAnimators();
+            return;
         }
+        if (targetLevel > 0 && targetLevel < 100) startWave();
+        else stopWave();
+        if (charging) startPulse();
+        else stopPulse();
     }
 
     private void stopAnimators() {
         stopWave();
         stopPulse();
+        if (levelAnimator != null) {
+            levelAnimator.cancel();
+            levelAnimator = null;
+            shownLevel = targetLevel;
+        }
     }
 
     @Override
     protected void onAttachedToWindow() {
         super.onAttachedToWindow();
-        startAnimators();
+        updateMotion();
     }
 
     @Override
     protected void onDetachedFromWindow() {
         stopAnimators();
-        if (levelAnimator != null) {
-            levelAnimator.cancel();
-            levelAnimator = null;
-        }
         super.onDetachedFromWindow();
     }
 
     @Override
     protected void onVisibilityChanged(View changedView, int visibility) {
         super.onVisibilityChanged(changedView, visibility);
-        if (isShown()) startAnimators();
-        else stopAnimators();
+        updateMotion();
     }
 
     @Override
     protected void onWindowVisibilityChanged(int visibility) {
         super.onWindowVisibilityChanged(visibility);
-        if (isShown()) startAnimators();
-        else stopAnimators();
+        updateMotion();
     }
 
     private float dp(float value) {

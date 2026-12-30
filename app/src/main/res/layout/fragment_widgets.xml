@@ -212,8 +212,7 @@
                         android:layout_height="wrap_content"
                         android:layout_marginTop="8dp"
                         android:text="@string/widgets_global_size"
-                        android:textColor="@color/flyme_label_level1"
-                        android:textSize="20sp" />
+                        android:textColor="@color/flyme_label_level1" />
 
                     <com.ex2tools.iv.ui.FlymeSwitchRow
                         android:id="@+id/widgetClimateFit"
@@ -221,7 +220,6 @@
                         android:layout_height="wrap_content"
                         android:text="@string/widgets_climate_fit"
                         android:textColor="@color/flyme_label_level1"
-                        android:textSize="20sp"
                         app:rowDescription="@string/widgets_climate_fit_note" />
 
                     <LinearLayout
@@ -250,40 +248,35 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:text="@string/widgets_climate_icon_labels"
-                            android:textColor="@color/flyme_label_level1"
-                            android:textSize="20sp" />
+                            android:textColor="@color/flyme_label_level1" />
 
                         <com.ex2tools.iv.ui.FlymeSwitchRow
                             android:id="@+id/widgetShowTitles"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:text="@string/widgets_show_titles"
-                            android:textColor="@color/flyme_label_level1"
-                            android:textSize="20sp" />
+                            android:textColor="@color/flyme_label_level1" />
 
                         <com.ex2tools.iv.ui.FlymeSwitchRow
                             android:id="@+id/widgetCardBorder"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:text="@string/widgets_card_border"
-                            android:textColor="@color/flyme_label_level1"
-                            android:textSize="20sp" />
+                            android:textColor="@color/flyme_label_level1" />
 
                         <com.ex2tools.iv.ui.FlymeSwitchRow
                             android:id="@+id/widgetButtonBorder"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:text="@string/widgets_button_border"
-                            android:textColor="@color/flyme_label_level1"
-                            android:textSize="20sp" />
+                            android:textColor="@color/flyme_label_level1" />
 
                         <com.ex2tools.iv.ui.FlymeSwitchRow
                             android:id="@+id/widgetAccentBoost"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:text="@string/widgets_accent_boost"
-                            android:textColor="@color/flyme_label_level1"
-                            android:textSize="20sp" />
+                            android:textColor="@color/flyme_label_level1" />
                     </LinearLayout>
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
@@ -382,8 +375,7 @@
                             android:layout_height="wrap_content"
                             android:layout_marginTop="8dp"
                             android:text="@string/widgets_overlay_lock"
-                            android:textColor="@color/flyme_label_level1"
-                            android:textSize="22sp" />
+                            android:textColor="@color/flyme_label_level1" />
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
 

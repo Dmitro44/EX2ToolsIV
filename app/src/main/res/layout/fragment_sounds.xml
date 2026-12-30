@@ -4,11 +4,20 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent">
 
+    <TextView
+        style="@style/Text.EX2.Title"
+        android:layout_width="wrap_content"
+        android:layout_height="96dp"
+        android:layout_marginStart="24dp"
+        android:gravity="center_vertical"
+        android:text="@string/sounds_title" />
+
     <ScrollView
-        android:layout_width="match_parent"
+        android:layout_marginTop="96dp"
+        android:layout_width="@dimen/content_width"
         android:layout_height="match_parent"
         android:layout_gravity="start"
-        android:clipToPadding="false"
+        android:clipToPadding="true"
         android:fillViewport="true"
         android:padding="@dimen/screen_padding"
         android:scrollbars="none">
@@ -16,13 +25,12 @@
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="horizontal"
+            android:orientation="vertical"
             android:paddingBottom="48dp">
 
             <LinearLayout
-                android:layout_width="0dp"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_weight="1"
                 android:orientation="vertical">
 
                 <TextView
@@ -32,7 +40,7 @@
                     android:text="@string/sounds_section_lock" />
 
                 <com.google.android.material.card.MaterialCardView
-                    style="@style/Widget.EX2.Card"
+                    style="@style/Widget.EX2.Block"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="12dp">
@@ -49,7 +57,6 @@
                             android:layout_height="wrap_content"
                             android:text="@string/sounds_activate"
                             android:textColor="@color/flyme_label_level1"
-                            android:textSize="22sp"
                             app:rowDescription="@string/sounds_activate_note" />
 
                         <LinearLayout
@@ -86,7 +93,7 @@
                     android:text="@string/engine_sound_title" />
 
                 <com.google.android.material.card.MaterialCardView
-                    style="@style/Widget.EX2.Card"
+                    style="@style/Widget.EX2.Block"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="12dp">
@@ -103,7 +110,6 @@
                             android:layout_height="wrap_content"
                             android:text="@string/engine_sound_switch"
                             android:textColor="@color/flyme_label_level1"
-                            android:textSize="22sp"
                             app:rowDescription="@string/engine_sound_note" />
 
                         <TextView
@@ -182,13 +188,12 @@
             </LinearLayout>
 
             <Space
-                android:layout_width="24dp"
-                android:layout_height="match_parent" />
+                android:layout_width="match_parent"
+                android:layout_height="24dp" />
 
             <LinearLayout
-                android:layout_width="0dp"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_weight="1"
                 android:orientation="vertical">
 
                 <TextView

@@ -24,6 +24,7 @@ import androidx.annotation.Nullable;
 import androidx.core.content.ContextCompat;
 import androidx.fragment.app.Fragment;
 
+import com.ex2tools.iv.MainActivity;
 import com.ex2tools.iv.R;
 import com.ex2tools.iv.ui.FlymeDialog;
 import com.ex2tools.iv.ui.FlymeDialogBuilder;
@@ -248,6 +249,9 @@ public final class JourneyFragment extends Fragment implements com.ex2tools.iv.u
     }
 
     private void applyTab() {
+        if (getActivity() instanceof MainActivity activity) {
+            activity.onSettingsTabChanged(this, selectedTab);
+        }
         if (panelTrips == null) return;
         panelTrips.setVisibility(selectedTab == 0 ? View.VISIBLE : View.GONE);
         panelCharges.setVisibility(selectedTab == 1 ? View.VISIBLE : View.GONE);
@@ -400,6 +404,8 @@ public final class JourneyFragment extends Fragment implements com.ex2tools.iv.u
             if (!tripMatchesFilter(t)) continue;
             items.add(t);
         }
+        DailyChart chart = panelTrips.findViewById(R.id.tripChart);
+        chart.showMonth(items, now, monthAgo, false);
         int total = items.size();
         tripListCount.setText(total + " " + tripsWord(total));
         if (items.isEmpty()) {
@@ -574,6 +580,8 @@ public final class JourneyFragment extends Fragment implements com.ex2tools.iv.u
             if (chargeFilterMode == CHARGE_FILTER_UNPRICED && hasCost) continue;
             items.add(ch);
         }
+        DailyChart chart = panelCharges.findViewById(R.id.chargeChart);
+        chart.showMonth(items, now, monthAgo, true);
         int total = items.size();
         chargeListCount.setText(total + " " + chargesWord(total));
         if (items.isEmpty()) {

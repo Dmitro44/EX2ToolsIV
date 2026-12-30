@@ -393,7 +393,7 @@ public final class SoundsFragment extends Fragment {
 
         TextView name = new TextView(c);
         name.setText(sound.name);
-        name.setTextSize(19f);
+        name.setTextSize(24f);
         name.setTextColor(c.getColor(R.color.flyme_label_level1));
         name.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         texts.addView(name);
@@ -406,7 +406,7 @@ public final class SoundsFragment extends Fragment {
                     .append(" · ").append(formatSeconds(info.seconds));
         }
         meta.setText(details.toString());
-        meta.setTextSize(12f);
+        meta.setTextSize(20f);
         meta.setTextColor(c.getColor(R.color.flyme_label_level2));
         texts.addView(meta);
 

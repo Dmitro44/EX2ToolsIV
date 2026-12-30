@@ -43,7 +43,7 @@
     <color name="flyme_label_level3">#66000000</color>
     <color name="flyme_label_level4">#33000000</color>
     <color name="flyme_label_level5">#1A000000</color>
-    <color name="flyme_side_nav_start">#99FFFFFF</color>
+    <color name="flyme_side_nav_start">#80FFFFFF</color>
     <color name="flyme_side_nav_end">#00FFFFFF</color>
     <color name="flyme_toast_background">@color/flyme_label_level1</color>
     <color name="flyme_toast_text">@color/flyme_white</color>
@@ -80,4 +80,7 @@
     <color name="overview_track">#1F000000</color>
     <color name="overview_glow_center">#66FFFFFF</color>
     <color name="overview_glow_edge">#00FFFFFF</color>
+    <color name="settings_accent">#1368FB</color>
+    <color name="settings_panel">#6EFFFFFF</color>
+    <color name="settings_switch_off">#FF939FAE</color>
 </resources>

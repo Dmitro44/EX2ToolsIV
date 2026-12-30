@@ -174,7 +174,7 @@ public final class OverviewFragment extends Fragment {
                 LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                         LinearLayout.LayoutParams.MATCH_PARENT,
                         LinearLayout.LayoutParams.WRAP_CONTENT);
-                if (!first) lp.topMargin = dp(c, 16);
+                if (!first) lp.topMargin = dp(c, 24);
                 overviewCards.addView(card, lp);
                 first = false;
                 continue;
@@ -186,7 +186,7 @@ public final class OverviewFragment extends Fragment {
                 LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
                         LinearLayout.LayoutParams.MATCH_PARENT,
                         LinearLayout.LayoutParams.WRAP_CONTENT);
-                if (!first) rlp.topMargin = dp(c, 16);
+                if (!first) rlp.topMargin = dp(c, 24);
                 overviewCards.addView(row, rlp);
                 first = false;
             }
@@ -230,10 +230,10 @@ public final class OverviewFragment extends Fragment {
     private void addTile(LinearLayout row, View tile, Context c) {
         if (row.getChildCount() > 0) {
             android.widget.Space space = new android.widget.Space(c);
-            row.addView(space, new LinearLayout.LayoutParams(dp(c, 16), 1));
+            row.addView(space, new LinearLayout.LayoutParams(dp(c, 24), 1));
         }
         LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
-                0, dp(c, 150), 1f);
+                0, dp(c, 140), 1f);
         row.addView(tile, tlp);
     }
 

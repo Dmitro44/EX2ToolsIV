@@ -1202,12 +1202,12 @@
     <string name="climate_on">Климат-контроль</string>
     <string name="climate_on_note">Автоматический климат-контроль: по датчику в салоне сам управляет печкой, вентилятором, обдувом, AC и рециркуляцией. Выключено — ручное управление штатным климатом и виджетом; датчик и показ температуры салона продолжают работать.</string>
     <string name="climate_off">Режим выключен</string>
-    <string name="climate_target_title">ТЕМПЕРАТУРА САЛОНА</string>
+    <string name="climate_target_title">Температура салона</string>
     <string name="climate_target_note">Желаемая температура салона. При включённом термостате уставка штатного климата меняется автоматически; при выключении возвращается к желаемой.</string>
-    <string name="climate_sensor_title">ДАТЧИК</string>
+    <string name="climate_sensor_title">Датчик</string>
     <string name="climate_find_sensor">Найти датчик</string>
     <string name="climate_key">Ключ привязки (MiBeacon)</string>
-    <string name="climate_widget_title">ВИДЖЕТ</string>
+    <string name="climate_widget_title">Виджет</string>
     <string name="climate_overlay">Оверлей «Климат-контроль»</string>
     <string name="climate_overlay_note">Плавающий виджет на рабочем столе: температура салона, влажность и желаемая температура. Перетаскивается; размер и прозрачность — в разделе «Виджеты».</string>
     <string name="climate_sensor_not_set">Датчик не выбран</string>
@@ -1219,7 +1219,7 @@
     <string name="climate_scan_empty">Ничего не найдено. Включите Bluetooth и повторите.</string>
     <string name="climate_scan_hint">Сканирование… Выберите датчик из списка</string>
     <string name="climate_scan_found">Найдено: %1$d. Нажмите на датчик, чтобы выбрать.</string>
-    <string name="climate_thermostat_title">ТЕРМОСТАТ</string>
+    <string name="climate_thermostat_title">Термостат</string>
     <string name="climate_mode_auto">Авто</string>
     <string name="climate_mode_flex">Гибкий</string>
     <string name="climate_thermostat_note">Авто — алгоритм сам управляет печкой, вентилятором, обдувом, AC и рециркуляцией. Гибкий — ваши правила обдува, вентилятора и поведения при достижении цели.</string>
@@ -1289,7 +1289,7 @@
     <string name="wg_climate_wait">ДАТЧИК</string>
     <string name="wg_climate_off">ВЫКЛ</string>
     <string name="wg_climate_manual">РУЧНОЙ</string>
-    <string name="climate_log_title">ЖУРНАЛ</string>
+    <string name="climate_log_title">Журнал</string>
     <string name="climate_log_export">Экспорт журнала</string>
     <string name="climate_log_clear">Очистить</string>
     <string name="climate_log_export_ok">Журнал: %1$s</string>
@@ -1794,7 +1794,7 @@
     <string name="task_none_closed">Нечего закрывать: все приложения защищены или на экране</string>
     <string name="task_close_desc">Закрыть приложение</string>
 
-    <string name="settings_search_hint">Поиск по настройкам</string>
+    <string name="settings_search_hint">поиск</string>
     <string name="settings_search_clear">Очистить поиск</string>
     <string name="settings_search_title">Поиск по настройкам</string>
     <string name="settings_search_count">Найдено: %1$d</string>
@@ -1841,4 +1841,11 @@
     <string name="web_ui_new_token">Новый QR</string>
     <string name="web_ui_close">Закрыть</string>
     <string name="web_ui_qr_error">Не удалось построить QR: %1$s</string>
+    <string name="climate_temperature_tab">Температура</string>
+    <string name="climate_flexible_tab">Гибкий режим</string>
+    <string name="climate_sensor_tab">Датчик и журнал</string>
+    <string name="info_version_label">Версия</string>
+    <string name="info_build_label">Сборка</string>
+    <string name="trip_chart_title">Пробег по дням, км</string>
+    <string name="charge_chart_title">Добавлено по дням, кВт·ч</string>
 </resources>
