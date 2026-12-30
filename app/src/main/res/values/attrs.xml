@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <declare-styleable name="FlymeSegmentedGroup">
+        <attr name="twoColumnTiles" format="boolean" />
         <attr name="navigationTabs" format="boolean" />
     </declare-styleable>
     <declare-styleable name="FlymeSwitchRow">

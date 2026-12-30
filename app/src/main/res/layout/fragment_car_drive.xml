@@ -3,7 +3,7 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="@dimen/content_width"
     android:layout_height="match_parent"
-    android:clipToPadding="false"
+    android:clipToPadding="true"
     android:fillViewport="true"
     android:paddingStart="24dp"
     android:paddingTop="12dp"
@@ -29,7 +29,7 @@
                 android:orientation="vertical">
 
                 <TextView
-                    style="@style/Text.EX2.GroupLabel"
+                    style="@style/Text.EX2.Body"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:text="@string/drive_title" />
@@ -38,66 +38,40 @@
                     android:id="@+id/driveGroup"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="16dp">
+                    android:layout_marginTop="24dp"
+                    app:twoColumnTiles="true">
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/driveEco"
-                        style="@style/Widget.EX2.Toggle"
-                        android:layout_width="0dp"
-                        android:layout_height="80dp"
-                        android:layout_weight="1"
-                        android:minWidth="0dp"
-                        android:paddingStart="4dp"
-                        android:paddingEnd="4dp"
-                        app:icon="@drawable/ex2_mode_eco"
-                        app:iconGravity="textStart"
-                        app:iconSize="56dp"
-                        app:iconTint="@color/toggle_text"
-                        android:text="@string/drive_eco" />
+                        style="@style/Widget.EX2.DriveTile"
+                        android:text="@string/drive_eco_tile"
+                        app:icon="@drawable/ex2_mode_eco" />
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/driveComfort"
-                        style="@style/Widget.EX2.Toggle"
-                        android:layout_width="0dp"
-                        android:layout_height="80dp"
-                        android:layout_weight="1"
-                        android:minWidth="0dp"
-                        android:paddingStart="4dp"
-                        android:paddingEnd="4dp"
-                        app:icon="@drawable/ex2_mode_comfort"
-                        app:iconGravity="textStart"
-                        app:iconSize="56dp"
-                        app:iconTint="@color/toggle_text"
-                        android:text="@string/drive_comfort" />
+                        style="@style/Widget.EX2.DriveTile"
+                        android:text="@string/drive_comfort"
+                        app:icon="@drawable/ex2_mode_comfort" />
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/driveSport"
-                        style="@style/Widget.EX2.Toggle"
-                        android:layout_width="0dp"
-                        android:layout_height="80dp"
-                        android:layout_weight="1"
-                        android:minWidth="0dp"
-                        android:paddingStart="4dp"
-                        android:paddingEnd="4dp"
-                        app:icon="@drawable/ex2_mode_sport"
-                        app:iconGravity="textStart"
-                        app:iconSize="56dp"
-                        app:iconTint="@color/toggle_text"
-                        android:text="@string/drive_sport" />
+                        style="@style/Widget.EX2.DriveTile"
+                        android:text="@string/drive_sport"
+                        app:icon="@drawable/ex2_mode_sport" />
                 </com.ex2tools.iv.ui.FlymeSegmentedGroup>
 
                 <TextView
-                    style="@style/Text.EX2.GroupLabel"
+                    style="@style/Text.EX2.Body"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="28dp"
+                    android:layout_marginTop="48dp"
                     android:text="@string/regen_title" />
 
                 <com.ex2tools.iv.ui.FlymeSegmentedGroup
                     android:id="@+id/regenGroup"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="16dp">
+                    android:layout_marginTop="24dp">
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/regenWeak"

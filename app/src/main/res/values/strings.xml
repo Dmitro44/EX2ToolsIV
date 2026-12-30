@@ -23,6 +23,7 @@
     <string name="car_disconnected">нет связи</string>
     <string name="car_connected">подключён</string>
     <string name="drive_title">Режим вождения</string>
+    <string name="drive_eco_tile" translatable="false">ECO</string>
     <string name="drive_eco">Эко</string>
     <string name="drive_comfort">Комфорт</string>
     <string name="drive_sport">Спорт</string>
