@@ -49,9 +49,9 @@
                         android:minWidth="0dp"
                         android:paddingStart="4dp"
                         android:paddingEnd="4dp"
-                        app:icon="@drawable/wg_ic_drive_eco"
+                        app:icon="@drawable/ex2_mode_eco"
                         app:iconGravity="textStart"
-                        app:iconSize="44dp"
+                        app:iconSize="56dp"
                         app:iconTint="@color/toggle_text"
                         android:text="@string/drive_eco" />
 
@@ -64,9 +64,9 @@
                         android:minWidth="0dp"
                         android:paddingStart="4dp"
                         android:paddingEnd="4dp"
-                        app:icon="@drawable/wg_ic_drive_comfort"
+                        app:icon="@drawable/ex2_mode_comfort"
                         app:iconGravity="textStart"
-                        app:iconSize="44dp"
+                        app:iconSize="56dp"
                         app:iconTint="@color/toggle_text"
                         android:text="@string/drive_comfort" />
 
@@ -79,9 +79,9 @@
                         android:minWidth="0dp"
                         android:paddingStart="4dp"
                         android:paddingEnd="4dp"
-                        app:icon="@drawable/wg_ic_drive_sport"
+                        app:icon="@drawable/ex2_mode_sport"
                         app:iconGravity="textStart"
-                        app:iconSize="44dp"
+                        app:iconSize="56dp"
                         app:iconTint="@color/toggle_text"
                         android:text="@string/drive_sport" />
                 </com.ex2tools.iv.ui.FlymeSegmentedGroup>
@@ -144,6 +144,8 @@
 
                 <TextView
                     android:id="@+id/applyResult"
+                    android:lineHeight="32sp"
+                    app:lineHeight="32sp"
                     style="@style/Text.EX2.Caption"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"

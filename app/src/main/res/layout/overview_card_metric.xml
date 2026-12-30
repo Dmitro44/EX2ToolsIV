@@ -8,7 +8,7 @@
     android:orientation="horizontal"
     android:padding="20dp">
 
-    <ImageView
+    <androidx.appcompat.widget.AppCompatImageView
         android:id="@+id/overviewCardIcon"
         android:layout_width="40dp"
         android:layout_height="40dp"
